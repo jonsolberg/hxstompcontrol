@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.3.7';
+  var VERSION = '0.3.8';
   var PF = window.HXPlatform, HLX = window.HLX, CC = window.HXMidiMap.CC;
 
   // ------------------------------------------------------------------ settings (kept in the browser)
@@ -374,11 +374,10 @@
     var looperState = { rec: 'Recording', dub: 'Overdubbing', play: 'Playing', stop: 'Stopped', once: 'Playing once' }[S.looper.state] || 'Ready';
     function lp(state, fn) { return function () { fn(); S.looper.state = state; refreshLooper(); }; }
     var tiles = h('div', { class: 'tiles' },
-      h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'Presets and snapshots'),
-        h('div', { class: 'row nowrap' },
-          h('button', { class: 'icon', disabled: !conn, title: 'Previous preset (CC 72)', onclick: function () { stepPreset(-1); } }, ico('prev')),
-          jump,
-          h('button', { class: 'icon', disabled: !conn, title: 'Next preset (CC 72)', onclick: function () { stepPreset(1); } }, ico('next'))),
+      h('div', { class: 'card' }, h('div', { class: 'row nowrap' }, h('h3', { style: 'margin:0', class: 'grow' }, 'Presets and snapshots'),
+          h('button', { class: 'small', title: 'Big buttons for playing live, screen kept on', disabled: !conn, onclick: openStage }, ico('stage'), ' Stage')),
+        bankGrid(conn),
+        h('div', { class: 'row nowrap', style: 'margin-top:8px' }, jump),
         h('div', { class: 'row nowrap', style: 'margin-top:10px' },
           h('button', { class: 'icon', disabled: !conn, title: 'Previous snapshot (CC 69 = 9)', onclick: function () { selectSnapshot(9); } }, ico('prev')),
           snapBtns,
@@ -479,16 +478,18 @@
     tuner: '<path d="M9 3v8a3 3 0 006 0V3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M12 14v7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
     power: '<path d="M12 3.5v8" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M7.2 6.8a7 7 0 109.6 0" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>',
     mode: '<rect x="4" y="4" width="6.5" height="6.5" rx="1.5" fill="currentColor"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5" fill="none" stroke="currentColor" stroke-width="2"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5" fill="none" stroke="currentColor" stroke-width="2"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5" fill="currentColor"/>',
+    stage: '<rect x="3" y="5" width="18" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 21h8M12 17v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+    star: '<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.8l-5.2 2.8 1-5.8L3.5 9.7l5.9-.8z" fill="currentColor"/>',
     fs: '<circle cx="12" cy="12" r="7.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3.5" fill="currentColor"/>',
     prev: '<path d="M14.5 5.5L8 12l6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>',
     next: '<path d="M9.5 5.5L16 12l-6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>'
   };
   function ico(n) { return h('span', { class: 'ico', html: '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">' + ICONS[n] + '</svg>' }); }
   function ibtn(id, icon, text, title, fn) {
-    return h('button', { id: id, class: 'ib', disabled: !S.midi.connected, title: title, onclick: fn }, ico(icon), h('span', null, text));
+    return h('button', { id: id, class: 'ib', disabled: !S.midi.connected, title: title, onclick: function (e) { buzz(); fn(e); } }, ico(icon), h('span', null, text));
   }
   function lbtn(kind, text, title, fn) {
-    return h('button', { class: 'lb ' + kind + (S.looper.state === kind ? ' on' : ''), 'data-k': kind, disabled: !S.midi.connected, title: title, onclick: fn }, ico(kind), h('span', null, text));
+    return h('button', { class: 'lb ' + kind + (S.looper.state === kind ? ' on' : ''), 'data-k': kind, disabled: !S.midi.connected, title: title, onclick: function () { buzz(); fn(); } }, ico(kind), h('span', null, text));
   }
   function ltoggle(kind, text, on, fn) {
     var b = h('button', { class: 'lb tog ' + kind + (on ? ' on' : ''), disabled: !S.midi.connected, title: text,
@@ -500,6 +501,79 @@
     var st = $('looperState');
     if (st) { st.textContent = { rec: 'Recording', dub: 'Overdubbing', play: 'Playing', stop: 'Stopped', once: 'Playing once' }[S.looper.state] || 'Ready'; st.className = 'lstate ' + (S.looper.state || ''); }
   }
+  /** The current bank's presets as big buttons, with the bank arrows (like the pedal's preset list). */
+  function bankGrid(conn) {
+    var per = perBank(), nb = Math.ceil(count() / per);
+    if (S.viewBank == null || S.viewBankFor !== S.preset) { S.viewBank = S.preset != null ? Math.floor(S.preset / per) : 0; S.viewBankFor = S.preset; }
+    var box = h('div', { class: 'bankgrid', id: 'bankGrid' });
+    function draw() {
+      box.innerHTML = '';
+      var b = S.viewBank;
+      box.appendChild(h('button', { class: 'icon', title: 'Previous bank', onclick: function () { S.viewBank = (b - 1 + nb) % nb; draw(); buzz(); } }, ico('prev')));
+      var col = h('div', { class: 'bankcol' }, h('div', { class: 'bankno' }, 'BANK ' + pad(b + firstBank(), 2)));
+      var row = h('div', { class: 'bankbtns' });
+      for (var j = 0; j < per; j++) (function (sl) {
+        if (sl >= count()) return;
+        row.appendChild(h('button', { class: 'pbtn' + (S.preset === sl ? ' on' : ''), disabled: !conn && !(S.live && S.live.conn),
+          onclick: function () { buzz(); selectPreset(sl); } },
+          h('span', { class: 'pl' }, label(sl)), h('span', { class: 'pn' }, nameOf(sl) || '—')));
+      })(b * per + j);
+      col.appendChild(row); box.appendChild(col);
+      box.appendChild(h('button', { class: 'icon', title: 'Next bank', onclick: function () { S.viewBank = (b + 1) % nb; draw(); buzz(); } }, ico('next')));
+    }
+    draw();
+    box.__draw = draw;
+    return box;
+  }
+
+  /** A short tap on the phone's vibration motor, for buttons that are played. */
+  function buzz() { if (PF.isAndroid && navigator.vibrate) try { navigator.vibrate(8); } catch (e) { } }
+
+  /** Keeps the screen on (stage mode). */
+  var wakeLock = null;
+  function keepAwake(on) {
+    if (window.HXNative && HXNative.keepScreenOn) { try { HXNative.keepScreenOn(on); } catch (e) { } return; }
+    if (on && navigator.wakeLock) navigator.wakeLock.request('screen').then(function (l) { wakeLock = l; }).catch(function () { });
+    if (!on && wakeLock) { wakeLock.release().catch(function () { }); wakeLock = null; }
+  }
+
+  // ------------------------------------------------------------------ stage mode: big buttons, nothing else
+  function openStage() { S.stage = true; keepAwake(true); drawStage(); }
+  function closeStage() { S.stage = false; keepAwake(false); var st = $('stage'); if (st) st.remove(); render(); }
+  function drawStage() {
+    var old = $('stage'); if (old) old.remove();
+    if (!S.stage) return;
+    var fs = CFG.fs, inf = S.preset != null ? SETINFO[S.preset] : null;
+    var per = perBank(), bank = S.preset != null ? Math.floor(S.preset / per) : 0;
+    var top = h('div', { class: 'stop' },
+      h('button', { class: 'icon', title: 'Close stage mode', onclick: closeStage }, '✕'),
+      h('div', { class: 'grow sname' }, h('div', { class: 'snum' }, S.preset != null ? label(S.preset) : '---'), h('div', { class: 'snm' }, nameOf(S.preset) || (S.preset != null ? 'Preset' : 'Pick a preset'))),
+      h('button', { class: 'stap', onclick: function () { buzz(); tap(); } }, h('span', { id: 'stageTempo' }, S.tempo.toFixed(0)), h('small', null, 'TAP')));
+    var presets = h('div', { class: 'srow' },
+      h('button', { class: 'sbig dim', onclick: function () { buzz(); stepPreset(-1); } }, ico('prev')),
+      Array.from({ length: per }, function (_, j) {
+        var sl = bank * per + j; if (sl >= count()) return null;
+        return h('button', { class: 'sbig' + (S.preset === sl ? ' on' : ''), onclick: function () { buzz(); selectPreset(sl); } },
+          h('b', null, label(sl)), h('span', null, nameOf(sl) || ''));
+      }),
+      h('button', { class: 'sbig dim', onclick: function () { buzz(); stepPreset(1); } }, ico('next')));
+    var snaps = h('div', { class: 'srow' });
+    for (var i = 0; i < snapCount(); i++) (function (i) {
+      snaps.appendChild(h('button', { class: 'ssnap' + (S.snapshot === i ? ' on' : ''), onclick: function () { buzz(); selectSnapshot(i); } }, snapName(i).length > 2 ? snapName(i) : 'Snapshot ' + (i + 1)));
+    })(i);
+    var sw = h('div', { class: 'sfs' }, [0, 1, 2].map(function (i) {
+      var lab = (inf && inf.fs && inf.fs[i] && inf.fs[i].label) || fs[i].label;
+      var b = h('button', { class: 'sfsb', id: 'sfs' + i, style: '--c:' + fs[i].color }, h('span', { class: 'sring' }), h('span', { class: 'slab' }, lab));
+      momentary(b, CC.FS1 + i, i);
+      return b;
+    }));
+    var st = h('div', { class: 'stage', id: 'stage' }, top, presets, snaps, sw,
+      h('div', { class: 'srow small' },
+        h('button', { class: 'ssmall' + (S.tuner ? ' on' : ''), onclick: function () { buzz(); S.tuner = !S.tuner; cc(CC.TUNER, 127); refreshDirect(); } }, ico('tuner'), ' Tuner'),
+        h('button', { class: 'ssmall' + (S.bypassed ? ' on' : ''), onclick: function () { buzz(); S.bypassed = !S.bypassed; cc(CC.ALL_BYPASS, S.bypassed ? 0 : 127); refreshDirect(); } }, ico('power'), ' Bypass')));
+    document.body.appendChild(st);
+  }
+
   function snapName(i) {
     var info = S.preset != null && SETINFO[S.preset];
     var n = info && info.snaps && info.snaps[i] && info.snaps[i].name;
@@ -522,7 +596,7 @@
     }
     function press(e) {
       if (!S.midi.connected) return; if (e) e.preventDefault(); if (down) return;
-      down = true; el.classList.add('down'); cc(n, 127); lit();
+      down = true; el.classList.add('down'); cc(n, 127); lit(); buzz();
     }
     function release() {
       if (!down) return; down = false; el.classList.remove('down'); cc(n, 0);
@@ -612,6 +686,9 @@
     var t = $('tunerBtn'); if (t) t.classList.toggle('on', S.tuner);
     var b = $('bypassBtn'); if (b) b.classList.toggle('on', S.bypassed);
     var tt = $('tempoTxt'); if (tt) tt.textContent = S.tempo.toFixed(1);
+    var bg = $('bankGrid'); if (bg && bg.__draw) { if (S.viewBankFor !== S.preset) { S.viewBank = S.preset != null ? Math.floor(S.preset / perBank()) : S.viewBank; S.viewBankFor = S.preset; } bg.__draw(); }
+    document.querySelectorAll('.snapseg button').forEach(function (b, i) { b.classList.toggle('on', S.snapshot === i); });
+    if (S.stage) drawStage();
   }
   function tap() {
     if (!cc(CC.TAP, 127)) return;
@@ -652,45 +729,68 @@
   // ---------------------------------------------------------------- Presets
   function pagePresets() {
     var page = h('div', { class: 'page' }, notConnectedNote());
-    var src = h('div', { class: 'card' },
-      h('h2', null, 'Presets'),
-      h('p', { class: 'muted' }, 'Tap a preset to switch to it on the pedal (Program Change). Names are kept in this browser/app — ',
-        PF.Pedal.available() ? 'read them from the pedal, ' : '', 'take them from a setlist file exported from HX Edit, or type them yourself.'),
-      h('div', { class: 'row' },
-        h('input', { type: 'search', placeholder: 'Find preset…', value: S.filter, class: 'grow',
+    var more = h('button', { class: 'icon', title: 'More', onclick: function () {
+      popMenu(more, [
+        PF.Pedal.available() ? ['Read the names from the pedal', readNames] : null,
+        ['Take names from a setlist (.hls)…', function () { openFile('names'); }],
+        ['Export the list as text', exportNames],
+        ['Forget all names…', async function () {
+          if (await ask('Forget all preset names and what the setlist said about them?', { ok: 'Forget', danger: true })) {
+            CFG.names = null; saveSettings(); SETINFO = {}; try { localStorage.removeItem(INFO_KEY); } catch (e) { } drawBanks();
+          }
+        }]]);
+    } }, '⋮');
+    var favs = (CFG.favs || []).length;
+    add(page, h('div', { class: 'card lvbar' },
+      h('div', { class: 'row nowrap' },
+        h('input', { type: 'search', placeholder: 'Find a preset…', value: S.filter, class: 'grow', style: 'min-width:0',
           oninput: function () { S.filter = this.value; drawBanks(); } }),
-        PF.Pedal.available() ? h('button', { class: 'primary', onclick: readNames }, 'Read names from pedal') : null,
-        h('button', { onclick: function () { openFile('names'); } }, 'Names from setlist (.hls)…'),
-        h('button', { onclick: exportNames }, 'Export list'),
-        h('button', { onclick: async function () { if (await ask('Forget all preset names and what the setlist said about them?', { ok: 'Forget', danger: true })) { CFG.names = null; saveSettings(); SETINFO = {}; try { localStorage.removeItem(INFO_KEY); } catch (e) { } drawBanks(); } } }, 'Clear names')));
-    add(page, src);
+        h('button', { class: 'small' + (S.favOnly ? ' on' : ''), title: 'Only the presets you starred', onclick: function () { S.favOnly = !S.favOnly; render(); } }, ico('star'), favs ? ' ' + favs : ''),
+        h('button', { class: 'small', title: 'Show the current preset', disabled: S.preset == null, onclick: function () { var c = document.querySelector('.pr.cur'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'center' }); } }, '◎'),
+        PF.Pedal.available() ? h('button', { class: 'small', title: 'Read the names from the pedal', onclick: readNames }, '⟳') : null,
+        more),
+      h('p', { class: 'muted small', style: 'margin:6px 0 0' }, 'Tap to switch' + (S.live && S.live.conn ? ' (on the pedal)' : '') + ' · ✎ rename · ★ star your favourites. Coloured dots: the blocks, from an opened setlist.')));
     var banks = h('div', { class: 'banks', id: 'banks' });
     add(page, banks);
-    setTimeout(drawBanks, 0);
+    setTimeout(function () { drawBanks(); var c = document.querySelector('.pr.cur'); if (c) c.scrollIntoView({ block: 'center' }); }, 0);
     return page;
+  }
+  function isFav(s) { return (CFG.favs || []).indexOf(s) >= 0; }
+  function toggleFav(s) {
+    var f = CFG.favs || (CFG.favs = []), i = f.indexOf(s);
+    if (i >= 0) f.splice(i, 1); else f.push(s);
+    saveSettings();
   }
   function drawBanks() {
     var el = $('banks'); if (!el) return;
     el.innerHTML = '';
     var f = S.filter.trim().toLowerCase(), n = names(), per = perBank();
     for (var b = 0; b * per < count(); b++) {
-      var rows = [];
+      var rows = [], cur = false;
       for (var j = 0; j < per; j++) {
         var s = b * per + j; if (s >= count()) break;
         if (f && (n[s] || '').toLowerCase().indexOf(f) < 0 && label(s).toLowerCase().indexOf(f) < 0) continue;
+        if (S.favOnly && !isFav(s)) continue;
+        if (s === S.preset) cur = true;
         rows.push(presetRow(s));
       }
-      if (rows.length) el.appendChild(h('div', { class: 'bank' }, h('div', { class: 'bh' }, 'BANK ' + pad(b + firstBank(), 2)), rows));
+      if (rows.length) el.appendChild(h('div', { class: 'bank' + (cur ? ' curbank' : '') }, h('div', { class: 'bh' }, 'BANK ' + pad(b + firstBank(), 2)), rows));
     }
+    if (!el.firstChild) el.appendChild(h('p', { class: 'muted' }, S.favOnly ? 'No starred presets yet. Tap ★ on a preset to star it.' : 'No preset matches.'));
   }
   function presetRow(s) {
     var inSet = S.set && S.set.presets[s] && !HLX.isEmptyPreset(S.set.presets[s]);
-    return h('div', { class: 'pr' + (S.preset === s ? ' cur' : ''), 'data-slot': s, onclick: function () { selectPreset(s); } },
+    var inf = SETINFO[s], live = S.live && S.live.conn;
+    return h('div', { class: 'pr' + (S.preset === s ? ' cur' : ''), 'data-slot': s, onclick: function () { buzz(); selectPreset(s); } },
       h('span', { class: 'num' }, label(s)),
-      h('span', { class: 'nm' + (nameOf(s) ? '' : ' muted') }, nameOf(s) || 'New Preset'),
+      h('span', { class: 'nmw' },
+        h('span', { class: 'nm' + (nameOf(s) ? '' : ' muted') }, nameOf(s) || 'New Preset'),
+        inf && inf.blocks && inf.blocks.length ? h('span', { class: 'dots' }, inf.blocks.slice(0, 10).map(function (x) { return h('i', { style: 'background:' + x.c + (x.on ? '' : ';opacity:.35'), title: x.n }); })) : null),
       h('span', { class: 'acts' },
-        h('button', { class: 'small', title: 'Rename', onclick: function (e) { e.stopPropagation(); rename(s); } }, '✎'),
-        inSet ? h('button', { class: 'small', title: 'Open in the editor', onclick: function (e) { e.stopPropagation(); openFromSetlist(s); } }, 'Edit') : null));
+        live ? h('button', { class: 'small', title: 'Switch to it and edit it on the pedal', onclick: function (e) { e.stopPropagation(); selectPreset(s); S.editorMode = 'live'; setPage('editor'); } }, 'Edit') :
+          inSet ? h('button', { class: 'small', title: 'Open in the editor', onclick: function (e) { e.stopPropagation(); openFromSetlist(s); } }, 'Edit') : null,
+        h('button', { class: 'small', title: 'Rename', onclick: function (e) { e.stopPropagation(); rename(s); } }, '✎')),
+      h('button', { class: 'star' + (isFav(s) ? ' on' : ''), title: isFav(s) ? 'Unstar' : 'Star', onclick: function (e) { e.stopPropagation(); toggleFav(s); this.classList.toggle('on', isFav(s)); if (S.favOnly) drawBanks(); } }, ico('star')));
   }
   function refreshPresetMarks() {
     document.querySelectorAll('.pr').forEach(function (r) { r.classList.toggle('cur', +r.dataset.slot === S.preset); });
@@ -1775,7 +1875,7 @@
     if (CFG.theme === 'auto') document.documentElement.removeAttribute('data-theme');
     else document.documentElement.setAttribute('data-theme', CFG.theme);
   }
-  window.hxBack = function () { if (S.page !== 'direct') { setPage('direct'); return true; } return false; };
+  window.hxBack = function () { if (S.stage) { closeStage(); return true; } if (S.page !== 'direct') { setPage('direct'); return true; } return false; };
   window.addEventListener('beforeunload', function (e) { if (S.dirty) { e.preventDefault(); e.returnValue = ''; } });
   document.querySelectorAll('nav.tabs button').forEach(function (b) { b.addEventListener('click', function () { setPage(b.dataset.page); }); });
   $('status').addEventListener('click', function () { if (!S.midi.connected) connect(); else setPage('system'); });
