@@ -1,4 +1,7 @@
 /* HX Stomp Control — Copyright (C) 2026 Jon Solberg — GPL-3.0-or-later */
+/* No blue box when a control is tapped (Android WebView/Chrome); keyboard focus still shows. */
+* { -webkit-tap-highlight-color: transparent; }
+:focus:not(:focus-visible) { outline: none; }
 :root {
   --bg: #f3f4f7; --panel: #ffffff; --panel2: #eceef3; --text: #1b1e23; --muted: #646b76; --line: #d9dde3;
   --accent: #7c4dff; --accent-ink: #ffffff; --danger: #c62828; --dirty: #e8a317; --ok: #23a55a;
