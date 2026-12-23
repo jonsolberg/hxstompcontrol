@@ -127,7 +127,8 @@
         var meta = {};
         (m.params || []).forEach(function (p) {
           if (!p || !p.symbolicID) return;
-          meta[p.symbolicID] = [p.name || p.symbolicID, num(p.min), num(p.max), p.valueType != null ? p.valueType : null, p.displayType || null];
+          meta[p.symbolicID] = [p.name || p.symbolicID, num(p.min), num(p.max), p.valueType != null ? p.valueType : null, p.displayType || null,
+            typeof p.default === 'boolean' ? p.default : num(p.default)];
         });
         cat.meta[m.symbolicID] = meta;
       });
@@ -258,7 +259,7 @@
         var meta = (m.meta && m.meta[pname]) || null;
         var ctl = meta && meta[4] && d ? d.ctl[meta[4]] : null;
         out.push({ i: i, sym: pname, name: meta ? meta[0] : pname.replace(/([a-z])([A-Z])/g, '$1 $2'), t: tv[0], v: tv[1],
-          min: meta ? meta[1] : null, max: meta ? meta[2] : null, ctl: ctl, extra: extra, settable: !extra || lone });
+          min: meta ? meta[1] : null, max: meta ? meta[2] : null, def: meta && meta[5] != null ? meta[5] : null, ctl: ctl, extra: extra, settable: !extra || lone });
       });
       return out;
     }
@@ -345,8 +346,8 @@
       c.syms.push([m[0], m[3]]);
       var base = splitVariant(m[0])[0];
       c.names[base] = [m[1], m[2]];
-      var meta = {}; m[3].forEach(function (p) { meta[p] = [p.replace(/([a-z])([A-Z])/g, '$1 $2'), 0, 1, 1, null]; });
-      if (base === 'DemoTrem') meta.Wave = ['Wave', 0, 2, 0, 'demo_wave'];
+      var meta = {}; m[3].forEach(function (p) { meta[p] = [p.replace(/([a-z])([A-Z])/g, '$1 $2'), 0, 1, 1, null, 0.5]; });
+      if (base === 'DemoTrem') meta.Wave = ['Wave', 0, 2, 0, 'demo_wave', 0];
       c.meta[base] = meta;
     });
     return c;
