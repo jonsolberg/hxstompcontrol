@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.3.6';
+  var VERSION = '0.3.7';
   var PF = window.HXPlatform, HLX = window.HLX, CC = window.HXMidiMap.CC;
 
   // ------------------------------------------------------------------ settings (kept in the browser)
@@ -32,7 +32,7 @@
     page: 'direct',
     midi: new PF.Midi(),
     preset: null, snapshot: null, tuner: false, bypassed: false, fsOn: [false, false, false, false, false], knobs: [64, 64, 64], exp: [0, 0],
-    looper: { rec: false, play: false, rev: false, half: false },
+    looper: { state: null, rev: false, half: false },
     tempo: 120, taps: [], clockOut: false, clockIn: null, clockTicks: [],
     seen: { any: false, pc: false, cc69: false, clock: false },
     log: [], logPaused: false,
@@ -350,68 +350,82 @@
     add(page, wrap);
     setTimeout(function () { fitPanel(wrap, panel); }, 0);
 
-    // the rest of the pedal's functions, as plain buttons
+    // the rest of the pedal's functions: one compact bar with icons
     var ext = [3, 4].map(function (i) {
-      var b = h('button', { id: 'fs' + i, disabled: !conn, title: 'External footswitch ' + (i + 1) + ' (CC ' + (CC.FS1 + i) + ')' }, fs[i].label);
+      var b = h('button', { id: 'fs' + i, class: 'ib', disabled: !conn, title: 'External footswitch ' + (i + 1) + ' (CC ' + (CC.FS1 + i) + ')' },
+        ico('fs'), h('span', null, fs[i].label));
       momentary(b, CC.FS1 + i, i); return b;
     });
-    add(page, h('div', { class: 'card ctlbar' }, h('div', { class: 'row' },
-      h('button', { id: 'tapBtn', disabled: !conn, onclick: tap, title: 'Tap tempo (CC 64)' }, 'Tap'),
-      h('button', { id: 'tunerBtn', disabled: !conn, title: 'Tuner on/off (CC 68)', onclick: function () { S.tuner = !S.tuner; cc(CC.TUNER, 127); refreshDirect(); } }, 'Tuner'),
-      h('button', { id: 'bypassBtn', disabled: !conn, title: 'All bypass (CC 70)', onclick: function () { S.bypassed = !S.bypassed; cc(CC.ALL_BYPASS, S.bypassed ? 0 : 127); refreshDirect(); } }, 'All bypass'),
-      h('button', { disabled: !conn, title: 'Next footswitch mode (CC 71 = 4)', onclick: function () { cc(CC.MODE, 4); } }, 'Mode'),
-      h('span', { class: 'sep' }),
-      h('button', { disabled: !conn, title: 'Previous preset (CC 72)', onclick: function () { stepPreset(-1); } }, '◀ Preset'),
-      h('button', { disabled: !conn, title: 'Next preset (CC 72)', onclick: function () { stepPreset(1); } }, 'Preset ▶'),
-      h('button', { disabled: !conn, title: 'Previous snapshot (CC 69 = 9)', onclick: function () { selectSnapshot(9); } }, '◀ Snapshot'),
-      h('button', { disabled: !conn, title: 'Next snapshot (CC 69 = 8)', onclick: function () { selectSnapshot(8); } }, 'Snapshot ▶'),
-      h('span', { class: 'sep' }), ext)));
+    add(page, h('div', { class: 'card ctlbar' }, h('div', { class: 'ibar' },
+      ibtn('tapBtn', 'tap', 'Tap', 'Tap tempo (CC 64)', tap),
+      ibtn('tunerBtn', 'tuner', 'Tuner', 'Tuner on/off (CC 68)', function () { S.tuner = !S.tuner; cc(CC.TUNER, 127); refreshDirect(); }),
+      ibtn('bypassBtn', 'power', 'Bypass', 'All bypass (CC 70)', function () { S.bypassed = !S.bypassed; cc(CC.ALL_BYPASS, S.bypassed ? 0 : 127); refreshDirect(); }),
+      ibtn(null, 'mode', 'Mode', 'Next footswitch mode (CC 71 = 4)', function () { cc(CC.MODE, 4); }),
+      ext)));
 
-    // --- tiles
-    var snapBtns = h('div', { class: 'seg' });
+    // presets and snapshots: step through, jump, pick a snapshot
+    var snapBtns = h('div', { class: 'seg snapseg' });
     for (var i = 0; i < snapCount(); i++) (function (i) {
-      snapBtns.appendChild(h('button', { class: S.snapshot === i ? 'on' : '', onclick: function () { selectSnapshot(i); } }, 'Snapshot ' + (i + 1)));
+      snapBtns.appendChild(h('button', { class: S.snapshot === i ? 'on' : '', disabled: !conn, onclick: function () { selectSnapshot(i); } }, snapName(i)));
     })(i);
-    var jump = h('select', { onchange: function () { selectPreset(+this.value); } },
+    var jump = h('select', { class: 'grow', onchange: function () { selectPreset(+this.value); } },
       h('option', { value: '', disabled: true, selected: S.preset == null }, 'Go to preset…'),
       names().map(function (n, i) { return h('option', { value: i, selected: S.preset === i }, label(i) + (n ? '  ' + n : '')); }));
+    var looperState = { rec: 'Recording', dub: 'Overdubbing', play: 'Playing', stop: 'Stopped', once: 'Playing once' }[S.looper.state] || 'Ready';
+    function lp(state, fn) { return function () { fn(); S.looper.state = state; refreshLooper(); }; }
     var tiles = h('div', { class: 'tiles' },
       h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'Presets and snapshots'),
-        h('div', { class: 'row' }, jump), h('div', { class: 'row', style: 'margin-top:10px' }, snapBtns),
-        h('p', { class: 'muted small', style: 'margin:10px 0 0' }, 'The pedal reports preset changes when MIDI PC Tx includes USB, and snapshot changes when Snapshot CC Send is on (see System).')),
-      h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'Expression pedals'),
-        [0, 1].map(function (i) {
-          var v = h('span', { class: 'small' }, String(S.exp[i]));
-          return h('div', { class: 'slider-row' }, h('span', null, 'EXP ' + (i + 1)),
-            h('input', { type: 'range', min: 0, max: 127, value: S.exp[i], oninput: function () { S.exp[i] = +this.value; v.textContent = this.value; cc(i ? CC.EXP2 : CC.EXP1, S.exp[i]); } }), v);
-        }),
-        h('p', { class: 'muted small', style: 'margin:6px 0 0' }, 'Works like a real expression pedal on whatever EXP 1/2 controls in the preset.')),
-      h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'Looper'),
-        h('div', { class: 'row' },
-          loopBtn('Record', function () { cc(CC.LOOPER_REC, 127); S.looper.rec = true; S.looper.play = true; }),
-          loopBtn('Overdub', function () { cc(CC.LOOPER_REC, 0); }),
-          loopBtn('Play', function () { cc(CC.LOOPER_PLAY, 127); S.looper.play = true; }),
-          loopBtn('Stop', function () { cc(CC.LOOPER_PLAY, 0); S.looper.play = false; }),
-          loopBtn('Play once', function () { cc(CC.LOOPER_ONCE, 127); }),
-          loopBtn('Undo/Redo', function () { cc(CC.LOOPER_UNDO, 127); })),
-        h('div', { class: 'row', style: 'margin-top:8px' },
-          toggle('Reverse', S.looper.rev, function (on) { S.looper.rev = on; cc(CC.LOOPER_REV, on ? 127 : 0); }),
-          toggle('Half speed', S.looper.half, function (on) { S.looper.half = on; cc(CC.LOOPER_HALF, on ? 127 : 0); })),
-        h('p', { class: 'muted small', style: 'margin:6px 0 0' }, 'Needs a Looper block in the preset.')),
+        h('div', { class: 'row nowrap' },
+          h('button', { class: 'icon', disabled: !conn, title: 'Previous preset (CC 72)', onclick: function () { stepPreset(-1); } }, ico('prev')),
+          jump,
+          h('button', { class: 'icon', disabled: !conn, title: 'Next preset (CC 72)', onclick: function () { stepPreset(1); } }, ico('next'))),
+        h('div', { class: 'row nowrap', style: 'margin-top:10px' },
+          h('button', { class: 'icon', disabled: !conn, title: 'Previous snapshot (CC 69 = 9)', onclick: function () { selectSnapshot(9); } }, ico('prev')),
+          snapBtns,
+          h('button', { class: 'icon', disabled: !conn, title: 'Next snapshot (CC 69 = 8)', onclick: function () { selectSnapshot(8); } }, ico('next')))),
+
+      h('div', { class: 'card looper', id: 'looperCard' },
+        h('div', { class: 'row' }, h('h3', { style: 'margin:0', class: 'grow' }, 'Looper'),
+          h('span', { class: 'lstate ' + (S.looper.state || ''), id: 'looperState' }, looperState)),
+        h('div', { class: 'ltransport' },
+          lbtn('rec', 'Record', 'Record (CC 60 = 127)', lp('rec', function () { cc(CC.LOOPER_REC, 127); })),
+          lbtn('dub', 'Overdub', 'Overdub (CC 60 = 0)', lp('dub', function () { cc(CC.LOOPER_REC, 0); })),
+          lbtn('play', 'Play', 'Play (CC 61 = 127)', lp('play', function () { cc(CC.LOOPER_PLAY, 127); })),
+          lbtn('stop', 'Stop', 'Stop (CC 61 = 0)', lp('stop', function () { cc(CC.LOOPER_PLAY, 0); })),
+          lbtn('once', 'Once', 'Play once (CC 62)', lp('once', function () { cc(CC.LOOPER_ONCE, 127); })),
+          lbtn('undo', 'Undo', 'Undo / redo (CC 63)', function () { cc(CC.LOOPER_UNDO, 127); })),
+        h('div', { class: 'row', style: 'margin-top:10px' },
+          ltoggle('rev', 'Reverse', S.looper.rev, function (on) { S.looper.rev = on; cc(CC.LOOPER_REV, on ? 127 : 0); }),
+          ltoggle('half', 'Half speed', S.looper.half, function (on) { S.looper.half = on; cc(CC.LOOPER_HALF, on ? 127 : 0); })),
+        h('p', { class: 'muted small', style: 'margin:8px 0 0' }, 'Needs a Looper block in the preset. The light shows what the app last sent.')),
+
       h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'Tempo'),
-        h('div', { class: 'row' }, h('span', { class: 'tempo', id: 'tempoTxt' }, S.tempo.toFixed(1)), h('span', { class: 'muted' }, 'BPM'),
-          h('span', { class: 'beat', id: 'beat' }), h('span', { class: 'grow' }),
-          h('button', { onclick: tap }, 'Tap')),
-        h('div', { class: 'row', style: 'margin-top:8px' },
-          h('input', { type: 'number', min: 30, max: 240, step: 0.1, value: S.tempo, onchange: function () { setTempo(+this.value); } }),
+        h('div', { class: 'row nowrap tempobox' },
+          h('button', { class: 'icon', disabled: !conn, title: 'Slower', onclick: function () { setTempo(Math.max(30, Math.round(S.tempo) - 1)); } }, '−'),
+          h('div', { class: 'grow', style: 'text-align:center' }, h('span', { class: 'tempo', id: 'tempoTxt' }, S.tempo.toFixed(1)), ' ', h('span', { class: 'muted small' }, 'BPM'), ' ', h('span', { class: 'beat', id: 'beat' })),
+          h('button', { class: 'icon', disabled: !conn, title: 'Faster', onclick: function () { setTempo(Math.min(240, Math.round(S.tempo) + 1)); } }, '+'),
+          h('button', { class: 'primary tapbig', disabled: !conn, onclick: tap, title: 'Tap tempo (CC 64)' }, 'TAP')),
+        h('div', { class: 'row', style: 'margin-top:10px' },
           toggle('Send MIDI clock', S.clockOut, function (on) {
             S.clockOut = on;
             if (on) S.midi.clockStart(S.tempo); else S.midi.clockStop();
-          })),
-        h('p', { class: 'muted small', id: 'clockIn', style: 'margin:6px 0 0' },
-          S.clockIn ? S.clockIn.toFixed(1) + ' BPM from the pedal' : 'Tap sends CC 64. MIDI clock needs Rx MIDI Clock = USB or Auto on the pedal.')));
+          }),
+          h('span', { class: 'muted small grow', id: 'clockIn', style: 'text-align:right' },
+            S.clockIn ? S.clockIn.toFixed(1) + ' BPM from the pedal' : 'Clock needs Rx MIDI Clock = USB or Auto'))),
+
+      h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'Expression pedals'),
+        h('div', { class: 'exps' }, [0, 1].map(function (i) {
+          var v = h('span', { class: 'expv' }, Math.round(S.exp[i] / 1.27) + '%');
+          var r = h('input', { type: 'range', min: 0, max: 127, value: S.exp[i], class: 'exp', disabled: !conn,
+            oninput: function () { S.exp[i] = +this.value; v.textContent = Math.round(S.exp[i] / 1.27) + '%'; cc(i ? CC.EXP2 : CC.EXP1, S.exp[i]); } });
+          return h('div', { class: 'expcol' }, r,
+            h('div', { class: 'expside' }, h('b', null, 'EXP ' + (i + 1)), v,
+              h('button', { class: 'small', disabled: !conn, onclick: function () { r.value = 127; r.oninput(); } }, 'Toe'),
+              h('button', { class: 'small', disabled: !conn, onclick: function () { r.value = 0; r.oninput(); } }, 'Heel')));
+        })),
+        h('p', { class: 'muted small', style: 'margin:6px 0 0' }, 'Works like a real expression pedal on whatever EXP 1/2 controls in the preset.')));
     add(page, tiles);
-    add(page, h('p', { class: 'muted small', style: 'text-align:center;margin-top:12px' },
+    add(page, h('p', { class: 'muted small keyhint', style: 'text-align:center;margin-top:12px' },
       'Keys: ', kb('1'), kb('2'), kb('3'), ' footswitches · ', kb('←'), kb('→'), ' preset · ', kb('↑'), kb('↓'), ' snapshot · ',
       kb('T'), ' tap · ', kb('U'), ' tuner · ', kb('V'), ' view'));
     setTimeout(refreshDirect, 0);
@@ -451,6 +465,46 @@
     return h('button', { class: 'hwbtn', title: title, id: id, disabled: !S.midi.connected, onclick: fn || undefined }, text);
   }
   function loopBtn(text, fn) { return h('button', { disabled: !S.midi.connected, onclick: fn }, text); }
+  // small line icons (original drawings), coloured by the text colour
+  var ICONS = {
+    rec: '<circle cx="12" cy="12" r="7" fill="currentColor"/>',
+    dub: '<circle cx="12" cy="12" r="7.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3.5" fill="currentColor"/>',
+    play: '<path d="M8 5.5v13l11-6.5z" fill="currentColor"/>',
+    stop: '<rect x="6.5" y="6.5" width="11" height="11" rx="1.5" fill="currentColor"/>',
+    once: '<path d="M5 5.5v13l9.5-6.5z" fill="currentColor"/><path d="M18 7.5l2-1.5v12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+    undo: '<path d="M9 7L4.5 11.5 9 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 11.5h9a5 5 0 010 10h-2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>',
+    rev: '<path d="M7 8h12M15 4.5L19 8l-4 3.5M17 16H5M9 12.5L5 16l4 3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+    half: '<text x="12" y="17" text-anchor="middle" font-size="14" font-weight="700" fill="currentColor" font-family="system-ui">½</text>',
+    tap: '<path d="M12 3.5l5.5 17h-11z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M12 15l5-8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+    tuner: '<path d="M9 3v8a3 3 0 006 0V3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M12 14v7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+    power: '<path d="M12 3.5v8" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M7.2 6.8a7 7 0 109.6 0" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>',
+    mode: '<rect x="4" y="4" width="6.5" height="6.5" rx="1.5" fill="currentColor"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5" fill="none" stroke="currentColor" stroke-width="2"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5" fill="none" stroke="currentColor" stroke-width="2"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5" fill="currentColor"/>',
+    fs: '<circle cx="12" cy="12" r="7.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3.5" fill="currentColor"/>',
+    prev: '<path d="M14.5 5.5L8 12l6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>',
+    next: '<path d="M9.5 5.5L16 12l-6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>'
+  };
+  function ico(n) { return h('span', { class: 'ico', html: '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">' + ICONS[n] + '</svg>' }); }
+  function ibtn(id, icon, text, title, fn) {
+    return h('button', { id: id, class: 'ib', disabled: !S.midi.connected, title: title, onclick: fn }, ico(icon), h('span', null, text));
+  }
+  function lbtn(kind, text, title, fn) {
+    return h('button', { class: 'lb ' + kind + (S.looper.state === kind ? ' on' : ''), 'data-k': kind, disabled: !S.midi.connected, title: title, onclick: fn }, ico(kind), h('span', null, text));
+  }
+  function ltoggle(kind, text, on, fn) {
+    var b = h('button', { class: 'lb tog ' + kind + (on ? ' on' : ''), disabled: !S.midi.connected, title: text,
+      onclick: function () { var v = !b.classList.contains('on'); b.classList.toggle('on', v); fn(v); } }, ico(kind), h('span', null, text));
+    return b;
+  }
+  function refreshLooper() {
+    document.querySelectorAll('#looperCard .lb[data-k]').forEach(function (b) { b.classList.toggle('on', b.dataset.k === S.looper.state); });
+    var st = $('looperState');
+    if (st) { st.textContent = { rec: 'Recording', dub: 'Overdubbing', play: 'Playing', stop: 'Stopped', once: 'Playing once' }[S.looper.state] || 'Ready'; st.className = 'lstate ' + (S.looper.state || ''); }
+  }
+  function snapName(i) {
+    var info = S.preset != null && SETINFO[S.preset];
+    var n = info && info.snaps && info.snaps[i] && info.snaps[i].name;
+    return n && !/^SNAPSHOT \d+$/i.test(n) ? n : String(i + 1);
+  }
   function toggle(text, on, fn) {
     var b = h('button', { class: on ? 'on' : '', disabled: !S.midi.connected, onclick: function () { var v = !b.classList.contains('on'); b.classList.toggle('on', v); fn(v); } }, text);
     return b;
