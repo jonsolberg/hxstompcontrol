@@ -450,26 +450,46 @@ button.danger { background: var(--danger); border-color: var(--danger); color: #
 #bypassBtn.on { background: var(--danger); border-color: var(--danger); color: #fff; }
 .snapseg { display: flex; flex: 1; min-width: 0; }
 .snapseg button { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: 6px; padding-right: 6px; }
-.looper .ltransport { display: grid; grid-template-columns: repeat(auto-fit, minmax(64px, 1fr)); gap: 6px; margin-top: 10px; }
+.looper .ltransport { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 10px; }
 .lb { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 60px; padding: 6px 2px; font-size: 11.5px; }
 .lb.rec { color: #e5484d; } .lb.dub { color: #f08a3c; } .lb.play, .lb.once { color: #22a35a; }
 .lb.rec.on { background: #e5484d; border-color: #e5484d; color: #fff; }
 .lb.dub.on { background: #f08a3c; border-color: #f08a3c; color: #fff; }
 .lb.play.on, .lb.once.on { background: #22a35a; border-color: #22a35a; color: #fff; }
 .lb.stop.on { background: var(--text); color: var(--panel); border-color: var(--text); }
-.lb.tog { flex-direction: row; min-height: 40px; padding: 6px 12px; font-size: 13px; gap: 6px; }
 .lb.tog.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .lstate { font-size: 12px; font-weight: 700; padding: 2px 9px; border-radius: 99px; background: var(--panel2); color: var(--muted); }
 .lstate.rec { background: #e5484d; color: #fff; animation: blink 1s steps(2) infinite; }
 .lstate.dub { background: #f08a3c; color: #fff; animation: blink 1s steps(2) infinite; }
 .lstate.play, .lstate.once { background: #22a35a; color: #fff; }
 @keyframes blink { 50% { opacity: .55; } }
-.tempobox .tempo { font-size: 30px; }
-.tapbig { min-width: 76px; min-height: 48px; font-weight: 800; letter-spacing: .08em; }
-.exps { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.expcol { display: flex; align-items: center; justify-content: center; gap: 10px; }
-.expside { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
-input.exp { writing-mode: vertical-lr; direction: rtl; width: 34px; height: 112px; }
+
+.exps { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 6px; }
+.expcol { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; }
+.exppedal { width: 100%; max-width: 200px; touch-action: none; cursor: ns-resize; }
+.exppedal .ebase { fill: var(--panel2); stroke: var(--line); }
+.exppedal .epivot { fill: var(--muted); }
+.exppedal .etread { fill: #2a2d33; stroke: #15171a; }
+.exppedal .egrip { stroke: #555a63; stroke-width: 2; stroke-linecap: round; }
+.exppedal.off { opacity: .5; }
+.ebar { width: 100%; height: 5px; border-radius: 3px; background: var(--panel2); overflow: hidden; }
+.ebar i { display: block; height: 100%; background: var(--accent); }
+/* tempo */
+.tempocard .tempobox { display: grid; grid-template-columns: 52px 1fr 52px; gap: 8px; align-items: center; margin: 12px 0 10px; }
+.tstep { height: 52px; min-height: 0; padding: 0; font-size: 24px; }
+.tdisp { display: flex; align-items: baseline; justify-content: center; gap: 8px; }
+.tdisp .tempo { font: 800 40px/1 ui-monospace, monospace; letter-spacing: -1px; }
+.tdisp .bpm { font: 700 12px/1 system-ui; color: var(--muted); }
+.tdisp .beat { align-self: center; width: 12px; height: 12px; }
+.tapbig { width: 100%; min-height: 56px; display: flex; align-items: center; justify-content: center; gap: 8px; font: 800 18px/1 system-ui; letter-spacing: .12em;
+  background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.tapbig.lit { filter: brightness(1.25); transform: scale(.985); }
+.switchrow { display: flex; align-items: center; gap: 10px; margin-top: 12px; cursor: pointer; }
+input.switch { appearance: none; -webkit-appearance: none; width: 46px; height: 26px; border-radius: 13px; background: var(--line); position: relative; flex: none; cursor: pointer; transition: background .15s; margin: 0; outline-offset: 2px; }
+input.switch::after { content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: left .15s; }
+input.switch:checked { background: var(--accent); }
+input.switch:checked::after { left: 23px; }
+input.switch:disabled { opacity: .5; }
 @media (hover: none) { .keyhint { display: none; } }
 .expv { font-weight: 700; font-variant-numeric: tabular-nums; }
 

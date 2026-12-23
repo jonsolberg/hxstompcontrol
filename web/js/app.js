@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.3.8';
+  var VERSION = '0.3.9';
   var PF = window.HXPlatform, HLX = window.HLX, CC = window.HXMidiMap.CC;
 
   // ------------------------------------------------------------------ settings (kept in the browser)
@@ -246,6 +246,7 @@
       var span = S.clockTicks[S.clockTicks.length - 1] - S.clockTicks[0];
       S.clockIn = Math.round(60000 / (span / (S.clockTicks.length - 1) * 24) * 10) / 10;
       var el = $('clockIn'); if (el) el.textContent = S.clockIn.toFixed(1) + ' BPM from the pedal';
+      var tt = $('tempoTxt'); if (tt && !S.clockOut) tt.textContent = S.clockIn.toFixed(1);
     }
   }
 
@@ -269,6 +270,7 @@
 
   // ------------------------------------------------------------------ pages
   function setPage(p) {
+    if (p === 'editor' && S.page !== 'editor' && S.live) S.live.autoVisit = true;
     S.page = p;
     document.querySelectorAll('nav.tabs button').forEach(function (b) { b.classList.toggle('on', b.dataset.page === p); });
     try { history.replaceState(null, '', location.pathname + location.search + '#' + p); } catch (e) { }
@@ -384,7 +386,7 @@
           h('button', { class: 'icon', disabled: !conn, title: 'Next snapshot (CC 69 = 8)', onclick: function () { selectSnapshot(8); } }, ico('next')))),
 
       h('div', { class: 'card looper', id: 'looperCard' },
-        h('div', { class: 'row' }, h('h3', { style: 'margin:0', class: 'grow' }, 'Looper'),
+        h('div', { class: 'row nowrap' }, h('h3', { style: 'margin:0', class: 'grow' }, 'Looper'),
           h('span', { class: 'lstate ' + (S.looper.state || ''), id: 'looperState' }, looperState)),
         h('div', { class: 'ltransport' },
           lbtn('rec', 'Record', 'Record (CC 60 = 127)', lp('rec', function () { cc(CC.LOOPER_REC, 127); })),
@@ -392,42 +394,33 @@
           lbtn('play', 'Play', 'Play (CC 61 = 127)', lp('play', function () { cc(CC.LOOPER_PLAY, 127); })),
           lbtn('stop', 'Stop', 'Stop (CC 61 = 0)', lp('stop', function () { cc(CC.LOOPER_PLAY, 0); })),
           lbtn('once', 'Once', 'Play once (CC 62)', lp('once', function () { cc(CC.LOOPER_ONCE, 127); })),
-          lbtn('undo', 'Undo', 'Undo / redo (CC 63)', function () { cc(CC.LOOPER_UNDO, 127); })),
-        h('div', { class: 'row', style: 'margin-top:10px' },
+          lbtn('undo', 'Undo', 'Undo / redo (CC 63)', function () { cc(CC.LOOPER_UNDO, 127); }),
           ltoggle('rev', 'Reverse', S.looper.rev, function (on) { S.looper.rev = on; cc(CC.LOOPER_REV, on ? 127 : 0); }),
-          ltoggle('half', 'Half speed', S.looper.half, function (on) { S.looper.half = on; cc(CC.LOOPER_HALF, on ? 127 : 0); })),
-        h('p', { class: 'muted small', style: 'margin:8px 0 0' }, 'Needs a Looper block in the preset. The light shows what the app last sent.')),
+          ltoggle('half', 'Half', S.looper.half, function (on) { S.looper.half = on; cc(CC.LOOPER_HALF, on ? 127 : 0); })),
+        h('p', { class: 'muted small', style: 'margin:8px 0 0' }, 'Needs a Looper block in the preset. The light shows the last button you pressed.')),
 
-      h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'Tempo'),
-        h('div', { class: 'row nowrap tempobox' },
-          h('button', { class: 'icon', disabled: !conn, title: 'Slower', onclick: function () { setTempo(Math.max(30, Math.round(S.tempo) - 1)); } }, '−'),
-          h('div', { class: 'grow', style: 'text-align:center' }, h('span', { class: 'tempo', id: 'tempoTxt' }, S.tempo.toFixed(1)), ' ', h('span', { class: 'muted small' }, 'BPM'), ' ', h('span', { class: 'beat', id: 'beat' })),
-          h('button', { class: 'icon', disabled: !conn, title: 'Faster', onclick: function () { setTempo(Math.min(240, Math.round(S.tempo) + 1)); } }, '+'),
-          h('button', { class: 'primary tapbig', disabled: !conn, onclick: tap, title: 'Tap tempo (CC 64)' }, 'TAP')),
-        h('div', { class: 'row', style: 'margin-top:10px' },
-          toggle('Send MIDI clock', S.clockOut, function (on) {
-            S.clockOut = on;
-            if (on) S.midi.clockStart(S.tempo); else S.midi.clockStop();
-          }),
-          h('span', { class: 'muted small grow', id: 'clockIn', style: 'text-align:right' },
-            S.clockIn ? S.clockIn.toFixed(1) + ' BPM from the pedal' : 'Clock needs Rx MIDI Clock = USB or Auto'))),
+      h('div', { class: 'card tempocard' }, h('div', { class: 'row nowrap' }, h('h3', { style: 'margin:0', class: 'grow' }, 'Tempo'),
+          h('span', { class: 'muted small', id: 'clockIn' }, S.clockIn ? S.clockIn.toFixed(1) + ' BPM from the pedal' : '')),
+        h('div', { class: 'tempobox' },
+          h('button', { class: 'tstep', disabled: !conn, title: 'Slower', onclick: function () { buzz(); setTempo(Math.max(30, Math.round(S.tempo) - 1)); } }, '−'),
+          h('div', { class: 'tdisp' }, h('span', { class: 'beat', id: 'beat' }), h('span', { class: 'tempo', id: 'tempoTxt' }, S.tempo.toFixed(1)), h('span', { class: 'bpm' }, 'BPM')),
+          h('button', { class: 'tstep', disabled: !conn, title: 'Faster', onclick: function () { buzz(); setTempo(Math.min(240, Math.round(S.tempo) + 1)); } }, '+')),
+        h('button', { class: 'tapbig', id: 'tapBtn2', disabled: !conn, onclick: function () { buzz(); tap(); }, title: 'Tap tempo (CC 64)' }, ico('tap'), 'TAP'),
+        h('label', { class: 'switchrow' },
+          h('span', { class: 'grow' }, 'Send MIDI clock', h('span', { class: 'muted small', style: 'display:block' }, 'The pedal follows when Rx MIDI Clock is USB or Auto')),
+          h('input', { type: 'checkbox', class: 'switch', checked: S.clockOut, disabled: !conn, onchange: function () {
+            S.clockOut = this.checked;
+            if (S.clockOut) S.midi.clockStart(S.tempo); else S.midi.clockStop();
+          } }))),
 
       h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'Expression pedals'),
-        h('div', { class: 'exps' }, [0, 1].map(function (i) {
-          var v = h('span', { class: 'expv' }, Math.round(S.exp[i] / 1.27) + '%');
-          var r = h('input', { type: 'range', min: 0, max: 127, value: S.exp[i], class: 'exp', disabled: !conn,
-            oninput: function () { S.exp[i] = +this.value; v.textContent = Math.round(S.exp[i] / 1.27) + '%'; cc(i ? CC.EXP2 : CC.EXP1, S.exp[i]); } });
-          return h('div', { class: 'expcol' }, r,
-            h('div', { class: 'expside' }, h('b', null, 'EXP ' + (i + 1)), v,
-              h('button', { class: 'small', disabled: !conn, onclick: function () { r.value = 127; r.oninput(); } }, 'Toe'),
-              h('button', { class: 'small', disabled: !conn, onclick: function () { r.value = 0; r.oninput(); } }, 'Heel')));
-        })),
-        h('p', { class: 'muted small', style: 'margin:6px 0 0' }, 'Works like a real expression pedal on whatever EXP 1/2 controls in the preset.')));
+        h('div', { class: 'exps' }, [0, 1].map(function (i) { return expPedal(i, conn); })),
+        h('p', { class: 'muted small', style: 'margin:6px 0 0' }, 'Drag a pedal down to press the toe. Works on whatever EXP 1/2 controls in the preset.')));
     add(page, tiles);
     add(page, h('p', { class: 'muted small keyhint', style: 'text-align:center;margin-top:12px' },
       'Keys: ', kb('1'), kb('2'), kb('3'), ' footswitches · ', kb('←'), kb('→'), ' preset · ', kb('↑'), kb('↓'), ' snapshot · ',
       kb('T'), ' tap · ', kb('U'), ' tuner · ', kb('V'), ' view'));
-    setTimeout(refreshDirect, 0);
+    setTimeout(function () { refreshDirect(); beatLoop(); }, 0);
     return page;
   }
   function kb(k) { return h('span', { class: 'kbd' }, k); }
@@ -524,6 +517,55 @@
     draw();
     box.__draw = draw;
     return box;
+  }
+
+  /** An expression pedal seen from the side: drag down to press the toe, up to rock back to the heel. */
+  function expPedal(i, conn) {
+    var NS = 'http://www.w3.org/2000/svg';
+    function el(t, a) { var e = document.createElementNS(NS, t); Object.keys(a).forEach(function (k) { e.setAttribute(k, a[k]); }); return e; }
+    var svg = el('svg', { viewBox: '0 0 140 76', class: 'exppedal' + (conn ? '' : ' off') });
+    svg.appendChild(el('rect', { x: 8, y: 58, width: 124, height: 12, rx: 4, class: 'ebase' }));
+    svg.appendChild(el('circle', { cx: 22, cy: 56, r: 5, class: 'epivot' }));
+    var tr = el('g', {});
+    tr.appendChild(el('rect', { x: 14, y: 44, width: 118, height: 11, rx: 4, class: 'etread' }));
+    for (var k = 0; k < 6; k++) tr.appendChild(el('line', { x1: 40 + k * 14, y1: 47, x2: 40 + k * 14, y2: 52, class: 'egrip' }));
+    svg.appendChild(tr);
+    var pct = h('span', { class: 'expv' }), bar = h('i');
+    function show() {
+      var v = S.exp[i] / 127;
+      tr.setAttribute('transform', 'rotate(' + (-16 * (1 - v)).toFixed(2) + ' 22 50)');
+      pct.textContent = Math.round(v * 100) + '%'; bar.style.width = (v * 100) + '%';
+    }
+    var last = 0;
+    function set(v, force) {
+      v = Math.max(0, Math.min(127, Math.round(v)));
+      if (v === S.exp[i] && !force) return;
+      S.exp[i] = v; show();
+      var now = performance.now();
+      if (force || now - last > 15) { last = now; cc(i ? CC.EXP2 : CC.EXP1, v); }
+      else { clearTimeout(svg._t); svg._t = setTimeout(function () { cc(i ? CC.EXP2 : CC.EXP1, S.exp[i]); }, 20); }
+    }
+    var drag = null;
+    svg.addEventListener('pointerdown', function (e) { if (!S.midi.connected) return; e.preventDefault(); svg.setPointerCapture(e.pointerId); drag = { y: e.clientY, v: S.exp[i] }; });
+    svg.addEventListener('pointermove', function (e) { if (drag) set(drag.v + (e.clientY - drag.y) * 127 / 90); });
+    svg.addEventListener('pointerup', function () { drag = null; }); svg.addEventListener('pointercancel', function () { drag = null; });
+    show();
+    return h('div', { class: 'expcol' },
+      h('div', { class: 'row nowrap', style: 'width:100%' }, h('b', { class: 'grow' }, 'EXP ' + (i + 1)), pct),
+      svg, h('div', { class: 'ebar' }, bar),
+      h('div', { class: 'row nowrap', style: 'gap:6px;width:100%' },
+        h('button', { class: 'small grow', disabled: !conn, onclick: function () { buzz(); set(0, true); } }, 'Heel'),
+        h('button', { class: 'small grow', disabled: !conn, onclick: function () { buzz(); set(64, true); } }, '½'),
+        h('button', { class: 'small grow', disabled: !conn, onclick: function () { buzz(); set(127, true); } }, 'Toe')));
+  }
+
+  /** The beat light blinks along with the tempo while Direct is open. */
+  var beatTimer = null;
+  function beatLoop() {
+    clearTimeout(beatTimer);
+    if (S.page !== 'direct') return;
+    var bt = $('beat'); if (bt) { bt.classList.add('on'); setTimeout(function () { bt.classList.remove('on'); }, 90); }
+    beatTimer = setTimeout(beatLoop, 60000 / (S.clockIn || S.tempo));
   }
 
   /** A short tap on the phone's vibration motor, for buttons that are played. */
@@ -699,8 +741,8 @@
       var d = (S.taps[S.taps.length - 1] - S.taps[0]) / (S.taps.length - 1);
       setTempo(60000 / d);
     }
-    var bt = $('beat'); if (bt) { bt.classList.add('on'); setTimeout(function () { bt.classList.remove('on'); }, 120); }
-    var tb = $('tapBtn'); if (tb) { tb.classList.add('lit'); setTimeout(function () { tb.classList.remove('lit'); }, 120); }
+    beatLoop();
+    ['tapBtn', 'tapBtn2'].forEach(function (id) { var tb = $(id); if (tb) { tb.classList.add('lit'); setTimeout(function () { tb.classList.remove('lit'); }, 120); } });
   }
   function setTempo(bpm) {
     if (!isFinite(bpm)) return;
@@ -1075,7 +1117,13 @@
 
   // -------- the live page
 
+  /** Is a pedal plugged in (so the editor may connect by itself)? */
+  function pedalPresent() {
+    if (PF.isDemo) return true;
+    try { return !!(window.HXNative && HXNative.pedalPresent && HXNative.pedalPresent()); } catch (e) { return false; }
+  }
   function pageLive(page) {
+    if (!L.conn && !L.busy && L.autoVisit) { L.autoVisit = false; if (pedalPresent()) setTimeout(liveConnect, 0); }
     if (!L.conn) {
       add(page, h('div', { class: 'card' }, h('h2', null, 'Edit on the pedal'),
         h('p', null, 'Connect the HX Stomp with a USB cable to change the current preset live, like HX Edit: turn blocks on and off, set every parameter, change models, add, move and remove blocks, switch and rename snapshots, set footswitches, and save.'),
@@ -1891,4 +1939,10 @@
     toast('Connected: ' + n); renderStatus(); render();
     if (PF.isDemo) { S.preset = 2; S.snapshot = 0; if (!names().some(Boolean)) { PF.demoNames.forEach(function (x, i) { if (i < count()) names()[i] = x; }); } refreshDirect(); }
   });
+  // plugging the pedal in while the live editor is open connects it too
+  var midiAdded = window.__hxMidiAdded;
+  window.__hxMidiAdded = function () {
+    if (midiAdded) midiAdded();
+    if (S.page === 'editor' && S.editorMode !== 'files' && !L.conn && !L.busy && liveAvailable()) setTimeout(function () { if (pedalPresent()) liveConnect(); }, 800);
+  };
 })();

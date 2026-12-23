@@ -379,6 +379,8 @@ class MainActivity : ComponentActivity() {
         @JavascriptInterface fun midiClockStop() { stopClock() }
 
         @JavascriptInterface fun pedalPresets(id: Int) { ui.post { requestPresets(id) } }
+        @JavascriptInterface fun pedalPresent(): Boolean =
+            HxUsbConnection.findDevice(getSystemService(UsbManager::class.java)) != null
         @JavascriptInterface fun keepScreenOn(on: Boolean) { ui.post { web.keepScreenOn = on } }
         @JavascriptInterface fun liveOpen(id: Int) { ui.post { liveOpen(id) } }
         @JavascriptInterface fun liveClose() { io.execute { live.stop() } }
@@ -406,4 +408,4 @@ class MainActivity : ComponentActivity() {
 }
 
 /** The app version, shown in the web UI (kept here so no BuildConfig generation is needed). */
-object BuildConfigVersion { const val NAME = "0.3.8" }
+object BuildConfigVersion { const val NAME = "0.3.9" }
