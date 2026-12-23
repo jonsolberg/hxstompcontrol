@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.3.4';
+  var VERSION = '0.3.5';
   var PF = window.HXPlatform, HLX = window.HLX, CC = window.HXMidiMap.CC;
 
   // ------------------------------------------------------------------ settings (kept in the browser)
@@ -802,7 +802,7 @@
   // -------- shared controls: knobs, small menus
 
   /** A rotary knob like HX Edit's: drag up/right to turn it up, tap the value to type one, double-tap to reset. */
-  function knob(o) {
+  function ctlKnob(o) {
     // o: { name, value, min, max, int, fmt(v), parse(text), def, onchange(v) }
     var lo = o.min, hi = o.max, v = o.value, R = 19, C = 24;
     function arc(frac) {
@@ -1073,7 +1073,7 @@
       else if (p.ctl && p.ctl.l) cell = listCell(p.name, p.v, p.ctl.l, p.min != null ? p.min : 0, send);
       else {
         var lo = p.min != null ? p.min : (p.t === 'f' ? 0 : Math.min(0, p.v)), hi = p.max != null ? p.max : (p.t === 'f' ? Math.max(1, p.v) : Math.max(10, p.v));
-        cell = knob({ name: p.name, title: p.sym, value: p.v, min: lo, max: hi, int: p.t === 'i', def: p.def,
+        cell = ctlKnob({ name: p.name, title: p.sym, value: p.v, min: lo, max: hi, int: p.t === 'i', def: p.def,
           fmt: function (v) { return LV.display({ t: p.t, v: v, min: p.min, max: p.max, ctl: p.ctl }); },
           parse: function (t) { return lvParse(p, t); }, onchange: send });
       }
@@ -1334,7 +1334,7 @@
           var inp = h('input', { type: 'number', class: 'knum', value: v, step: fl ? (Math.abs(v) <= 1 ? 0.01 : 0.1) : 1,
             onchange: function () { var x = +this.value; if (!isFinite(x)) return; b[k] = fl ? x : Math.round(x); changed(); } });
           cell = h('div', { class: 'kcell' }, h('div', { class: 'kbox' }, inp), h('div', { class: 'kname' }, name), h('div', { class: 'kv dim' }, ''));
-        } else cell = knob({ name: name, title: k, value: v, min: lo, max: hi, int: !fl, def: m && m[5] != null ? m[5] : null,
+        } else cell = ctlKnob({ name: name, title: k, value: v, min: lo, max: hi, int: !fl, def: m && m[5] != null ? m[5] : null,
           fmt: function (x) { return HXLive.display({ t: p.t, v: x, min: lo, max: hi, ctl: cc }); },
           parse: function (t) { return lvParse(p, t); },
           onchange: function (x) { b[k] = fl ? x : Math.round(x); if (fl) HLX.setFloat(b, k); changed(); } });
