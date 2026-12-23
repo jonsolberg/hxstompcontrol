@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.3.9';
+  var VERSION = '0.4.0';
   var PF = window.HXPlatform, HLX = window.HLX, CC = window.HXMidiMap.CC;
 
   // ------------------------------------------------------------------ settings (kept in the browser)
@@ -771,6 +771,7 @@
   // ---------------------------------------------------------------- Presets
   function pagePresets() {
     var page = h('div', { class: 'page' }, notConnectedNote());
+    if (L.busy) add(page, h('div', { class: 'card lvwait' }, h('span', { class: 'spin' }), h('span', null, 'Working on the pedal…')));
     var more = h('button', { class: 'icon', title: 'More', onclick: function () {
       popMenu(more, [
         PF.Pedal.available() ? ['Read the names from the pedal', readNames] : null,
@@ -791,11 +792,111 @@
         h('button', { class: 'small', title: 'Show the current preset', disabled: S.preset == null, onclick: function () { var c = document.querySelector('.pr.cur'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'center' }); } }, '◎'),
         PF.Pedal.available() ? h('button', { class: 'small', title: 'Read the names from the pedal', onclick: readNames }, '⟳') : null,
         more),
-      h('p', { class: 'muted small', style: 'margin:6px 0 0' }, 'Tap to switch' + (S.live && S.live.conn ? ' (on the pedal)' : '') + ' · ✎ rename · ★ star your favourites. Coloured dots: the blocks, from an opened setlist.')));
+      h('p', { class: 'muted small', style: 'margin:6px 0 0' }, 'Tap to switch · ⋯ for rename' + (liveAvailable() ? ', copy, move, swap and delete' : '') + ' · ★ favourites')));
     var banks = h('div', { class: 'banks', id: 'banks' });
     add(page, banks);
     setTimeout(function () { drawBanks(); var c = document.querySelector('.pr.cur'); if (c) c.scrollIntoView({ block: 'center' }); }, 0);
     return page;
+  }
+  // copy, move, swap and empty presets on the pedal (over the live connection)
+  function isEmptySlot(s) { var n = nameOf(s); return !n || /^new preset$/i.test(n.trim()); }
+  async function ensureLive() {
+    if (L.conn) return true;
+    if (!liveAvailable()) { toast('Copying, moving and deleting presets works in the Android app, with the pedal on USB.', 'err'); return false; }
+    if (!pedalPresent()) { toast('Connect the HX Stomp with a USB cable first', 'err'); return false; }
+    await liveConnect();
+    return L.conn;
+  }
+  async function okToLeave() {
+    return !L.dirty || await ask('The preset on the pedal has unsaved changes. Continue and lose them?', { ok: 'Continue', danger: true });
+  }
+  async function pickTarget(verb, src) {
+    var t = await ask(verb + ' ' + label(src) + ' ' + (nameOf(src) || '') + ' to which preset? (for example ' + label((src + 1) % count()) + ')', { input: '', max: 4, ok: 'Next' });
+    if (t == null) return null;
+    var to = parseLabel(t);
+    if (to == null) { toast('Don\'t know preset ' + t, 'err'); return null; }
+    if (to === src) { toast('That\'s the same preset', 'err'); return null; }
+    return to;
+  }
+  async function refreshNamesFromPedal() {
+    var list = await lv('list', {}, { dirty: false });
+    if (Array.isArray(list)) { var n = names(); list.forEach(function (p) { if (p.slot < n.length) n[p.slot] = p.name; }); saveSettings(); }
+    drawBanks(); refreshDirect();
+  }
+  /** Copies (or moves) a preset: load it on the pedal, save it in the other place (and empty the first). */
+  async function presetCopy(src, move) {
+    var dst = await pickTarget(move ? 'Move' : 'Copy', src); if (dst == null) return;
+    if (!isEmptySlot(dst) && !await ask(label(dst) + ' "' + nameOf(dst) + '" will be replaced.', { ok: 'Replace', danger: true })) return;
+    if (!await ensureLive() || !await okToLeave()) return;
+    var was = L.info ? L.info.index : null, name = nameOf(src) || 'New Preset';
+    toast((move ? 'Moving ' : 'Copying ') + label(src) + ' to ' + label(dst) + '…');
+    if (!await lv('select', { bank: 0, index: src }, { busy: true, clean: true })) return;
+    if (!await lv('save', { bank: 0, index: dst, name: name }, { busy: true, clean: true })) return;
+    if (move) await lv('clear', { bank: 0, index: src }, { busy: true, dirty: false });
+    var back = move ? dst : was;
+    if (back != null && back !== (L.info && L.info.index)) await lv('select', { bank: 0, index: back }, { busy: true, clean: true });
+    S.preset = L.info ? L.info.index : S.preset;
+    await refreshNamesFromPedal();
+    toast((move ? 'Moved to ' : 'Copied to ') + label(dst));
+  }
+  /** Swaps two presets, through an empty place. */
+  async function presetSwap(a) {
+    var b = await pickTarget('Swap', a); if (b == null) return;
+    var temp = -1; for (var i = count() - 1; i >= 0; i--) if (i !== a && i !== b && isEmptySlot(i)) { temp = i; break; }
+    if (temp < 0) { toast('Swapping needs one empty preset to pass through. Delete one first.', 'err'); return; }
+    if (!await ensureLive() || !await okToLeave()) return;
+    var was = L.info ? L.info.index : null, na = nameOf(a) || 'New Preset', nb = nameOf(b) || 'New Preset';
+    toast('Swapping ' + label(a) + ' and ' + label(b) + ' (through ' + label(temp) + ')…');
+    var steps = [['select', { index: a }], ['save', { index: temp, name: na }], ['select', { index: b }], ['save', { index: a, name: nb }],
+      ['select', { index: temp }], ['save', { index: b, name: na }], ['clear', { index: temp }]];
+    for (var k = 0; k < steps.length; k++) {
+      var arg = steps[k][1]; arg.bank = 0;
+      if (!await lv(steps[k][0], arg, { busy: true, clean: true })) { await refreshNamesFromPedal(); return; }
+    }
+    if (was != null) await lv('select', { bank: 0, index: was === a ? b : was === b ? a : was }, { busy: true, clean: true });
+    S.preset = L.info ? L.info.index : S.preset;
+    await refreshNamesFromPedal();
+    toast('Swapped ' + label(a) + ' and ' + label(b));
+  }
+  async function presetClear(s) {
+    if (!await ask('Delete ' + label(s) + ' "' + (nameOf(s) || '') + '" on the pedal? It becomes an empty New Preset. This can\'t be undone.', { ok: 'Delete', danger: true })) return;
+    if (!await ensureLive()) return;
+    if (await lv('clear', { bank: 0, index: s }, { busy: true, dirty: false })) {
+      if (L.info && L.info.index === s) await lv('read', {}, { busy: true, dirty: false });
+      await refreshNamesFromPedal(); toast('Deleted ' + label(s));
+    }
+  }
+  async function presetDuplicate(s) {
+    var to = -1; for (var i = s + 1; i < count() + s; i++) { var j = i % count(); if (isEmptySlot(j)) { to = j; break; } }
+    if (to < 0) { toast('There\'s no empty preset to copy to', 'err'); return; }
+    if (!await ensureLive() || !await okToLeave()) return;
+    var was = L.info ? L.info.index : null;
+    if (!await lv('select', { bank: 0, index: s }, { busy: true, clean: true })) return;
+    if (!await lv('save', { bank: 0, index: to, name: nameOf(s) || 'New Preset' }, { busy: true, clean: true })) return;
+    if (was != null && was !== s) await lv('select', { bank: 0, index: was }, { busy: true, clean: true });
+    await refreshNamesFromPedal(); toast('Copied to ' + label(to) + ', the next empty preset');
+  }
+  async function presetRename(s) {
+    if (!(liveAvailable() && pedalPresent())) return rename(s);
+    var v = await ask('Name for preset ' + label(s) + ' on the pedal', { input: nameOf(s), max: 16, ok: 'Rename' });
+    if (v == null) return;
+    if (!await ensureLive()) return;
+    if (await lv('rename', { bank: 0, index: s, name: v.slice(0, 16) }, { busy: true, dirty: false })) {
+      names()[s] = v.slice(0, 16); saveSettings(); if (L.info && L.info.index === s) L.info.name = v.slice(0, 16); drawBanks(); refreshDirect();
+    }
+  }
+  function presetMenu(anchor, s) {
+    var onPedal = liveAvailable();
+    popMenu(anchor, [
+      ['Switch to it', function () { selectPreset(s); }],
+      onPedal ? ['Edit it on the pedal', function () { selectPreset(s); S.editorMode = 'live'; setPage('editor'); }] : null,
+      ['Rename…', function () { presetRename(s); }],
+      onPedal ? ['Copy to…', function () { presetCopy(s, false); }] : null,
+      onPedal ? ['Duplicate to the next empty preset', function () { presetDuplicate(s); }] : null,
+      onPedal ? ['Move to…', function () { presetCopy(s, true); }] : null,
+      onPedal ? ['Swap with…', function () { presetSwap(s); }] : null,
+      [isFav(s) ? 'Unstar' : 'Star', function () { toggleFav(s); drawBanks(); }],
+      onPedal ? ['Delete…', function () { presetClear(s); }] : null]);
   }
   function isFav(s) { return (CFG.favs || []).indexOf(s) >= 0; }
   function toggleFav(s) {
@@ -828,10 +929,7 @@
       h('span', { class: 'nmw' },
         h('span', { class: 'nm' + (nameOf(s) ? '' : ' muted') }, nameOf(s) || 'New Preset'),
         inf && inf.blocks && inf.blocks.length ? h('span', { class: 'dots' }, inf.blocks.slice(0, 10).map(function (x) { return h('i', { style: 'background:' + x.c + (x.on ? '' : ';opacity:.35'), title: x.n }); })) : null),
-      h('span', { class: 'acts' },
-        live ? h('button', { class: 'small', title: 'Switch to it and edit it on the pedal', onclick: function (e) { e.stopPropagation(); selectPreset(s); S.editorMode = 'live'; setPage('editor'); } }, 'Edit') :
-          inSet ? h('button', { class: 'small', title: 'Open in the editor', onclick: function (e) { e.stopPropagation(); openFromSetlist(s); } }, 'Edit') : null,
-        h('button', { class: 'small', title: 'Rename', onclick: function (e) { e.stopPropagation(); rename(s); } }, '✎')),
+      h('button', { class: 'more', title: 'Rename, copy, move, delete…', onclick: function (e) { e.stopPropagation(); presetMenu(this, s); } }, '⋯'),
       h('button', { class: 'star' + (isFav(s) ? ' on' : ''), title: isFav(s) ? 'Unstar' : 'Star', onclick: function (e) { e.stopPropagation(); toggleFav(s); this.classList.toggle('on', isFav(s)); if (S.favOnly) drawBanks(); } }, ico('star')));
   }
   function refreshPresetMarks() {
@@ -905,6 +1003,8 @@
     }
     function place(x, y) {
       ghost.style.left = (x - ghost.offsetWidth / 2) + 'px'; ghost.style.top = (y - ghost.offsetHeight / 2) + 'px';
+      var sc = el.closest('.chaintiles');
+      if (sc) { var r = sc.getBoundingClientRect(); if (x < r.left + 36) sc.scrollLeft -= 12; else if (x > r.right - 36) sc.scrollLeft += 12; }
       var t = document.elementFromPoint(x, y); t = t && t.closest('[data-drop]');
       if (t === el) t = null;
       if (t !== over) { if (over) over.classList.remove('dropover'); over = t; if (over) over.classList.add('dropover'); }
@@ -964,10 +1064,10 @@
     try {
       if (!L.catLoaded) { await LV.Catalog.load(); L.catLoaded = true; }
       lvTake(await LV.Link.open());
-      L.conn = true; L.dirty = false;
+      L.conn = true; L.dirty = false; L.err = null;
       if (L.info) { S.preset = L.info.index; }
       toast('Connected to the pedal for live editing');
-    } catch (e) { errToast(e); }
+    } catch (e) { L.err = e.message || String(e); errToast(e); }
     L.busy = false; lvRefresh();
   }
   function liveDisconnect() { LV.Link.close(); }
@@ -1123,7 +1223,20 @@
     try { return !!(window.HXNative && HXNative.pedalPresent && HXNative.pedalPresent()); } catch (e) { return false; }
   }
   function pageLive(page) {
-    if (!L.conn && !L.busy && L.autoVisit) { L.autoVisit = false; if (pedalPresent()) setTimeout(liveConnect, 0); }
+    var auto = false;
+    if (!L.conn && !L.busy && L.autoVisit) { L.autoVisit = false; if (pedalPresent()) { auto = true; setTimeout(liveConnect, 0); } }
+    if (!L.conn && (L.busy || auto)) {
+      // the pedal is plugged in: no connect screen, just a moment's wait
+      add(page, h('div', { class: 'card lvwait' }, h('span', { class: 'spin' }), h('span', null, 'Connecting to the pedal…')));
+      return;
+    }
+    if (!L.conn && L.err && pedalPresent()) {
+      add(page, h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'Couldn\'t connect to the pedal'),
+        h('p', { class: 'muted' }, L.err),
+        h('div', { class: 'row' }, h('button', { class: 'primary', onclick: liveConnect }, 'Try again'))));
+      add(page, catalogCard());
+      return;
+    }
     if (!L.conn) {
       add(page, h('div', { class: 'card' }, h('h2', null, 'Edit on the pedal'),
         h('p', null, 'Connect the HX Stomp with a USB cable to change the current preset live, like HX Edit: turn blocks on and off, set every parameter, change models, add, move and remove blocks, switch and rename snapshots, set footswitches, and save.'),
@@ -1377,6 +1490,11 @@
       fsBtn,
       h('button', { class: 'icon', title: 'Remove the block', onclick: async function () { if (await ask('Remove ' + m.name + ' from the preset?', { ok: 'Remove', danger: true })) { L.sel = null; L.undo = []; lv('delete', { slot: x.slot }, { busy: true }); } } }, '🗑')));
     var other = m.variant ? LV.Catalog.indexOf(m.base + (m.variant === 'Mono' ? 'Stereo' : 'Mono')) : -1;
+    var rowPos = lvSlots().filter(function (q) { return q.row === x.row && (q.kind === 6 || q.kind === 7 || q.kind === 8); });
+    var at = rowPos.indexOf(x);
+    add(card, h('div', { class: 'row iacts' },
+      h('button', { disabled: at <= 0, title: 'Move one place to the left', onclick: function () { lvDrop(x.slot, rowPos[at - 1].slot); } }, '◀ Move'),
+      h('button', { disabled: at < 0 || at >= rowPos.length - 1, title: 'Move one place to the right', onclick: function () { lvDrop(x.slot, rowPos[at + 1].slot); } }, 'Move ▶')));
     add(card, h('div', { class: 'row', style: 'margin-top:8px;gap:12px' },
       h('div', { class: 'seg small' }, ['A', 'B'].map(function (r, i) {
         return h('button', { class: x.row === i ? 'on' : '', title: 'Path ' + r, onclick: function () { if (x.row !== i) lvToPath(x, i); } }, 'Path ' + r);

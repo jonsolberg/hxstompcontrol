@@ -11,6 +11,7 @@ package se.jonsolberg.hxstomp.live
 
 object Edits {
     const val OP_RENAME_PRESET = 6L
+    const val OP_CLEAR_PRESET = 16L
     const val OP_SELECT = 20L
     const val OP_READ_INFO = 23L
     const val OP_READ_PREP = 24L
@@ -70,6 +71,9 @@ object Edits {
 
     fun renamePreset(txn: Int, bank: Int, slot: Int, name: String) =
         body(txn, OP_RENAME_PRESET, m(107L to bank.toLong(), 108L to slot.toLong(), 109L to z(name)))
+
+    /** Empties a stored preset (op 16, as HX Edit's restore does for empty slots; documented by TonePush). */
+    fun clearPreset(txn: Int, bank: Int, slot: Int) = body(txn, OP_CLEAR_PRESET, m(107L to bank.toLong(), 108L to slot.toLong()))
 
     fun switchSnapshot(txn: Int, index: Int) = body(txn, OP_SWITCH_SNAPSHOT, m(92L to index.toLong()))
 

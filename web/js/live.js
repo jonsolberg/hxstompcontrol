@@ -376,6 +376,7 @@
     function current() { return { info: { bank: 0, index: st.index, name: st.name, snapshot: st.p.snapshot }, preset: clone(st.p) }; }
     function load(i) {
       st.index = i; st.name = PF.demoNames[i] || 'New Preset';
+      if (!presets[i] && /^New Preset$/.test(st.name)) { st.p = fresh(); st.p.dsps[0].slots.forEach(function (x) { if (x.kind === 6) { x.kind = 8; x.params = []; delete x.model; } }); return; }
       st.p = presets[i] ? clone(presets[i]) : fresh();
     }
     function slot(n) { return st.p.dsps[0].slots[n]; }
@@ -402,7 +403,8 @@
           case 'snapshot': st.p.snapshot = a.index; return current();
           case 'renameSnapshot': st.p.snapshots[a.index] = a.name; return current();
           case 'select': load(a.index); return current();
-          case 'save': presets[a.index] = clone(st.p); PF.demoNames[a.index] = a.name; st.index = a.index; st.name = a.name; return current();
+          case 'save': presets[a.index] = clone(st.p); PF.demoNames[a.index] = a.name; st.name = a.name; return current();
+          case 'clear': PF.demoNames[a.index] = 'New Preset'; delete presets[a.index]; if (a.index === st.index) load(a.index); return {};
           case 'rename': PF.demoNames[a.index] = a.name; if (a.index === st.index) st.name = a.name; return {};
           case 'io': slot(a.slot).source = a.input; return current();
           case 'swap': case 'add': {

@@ -33,8 +33,8 @@ To install the APK, allow your browser or file manager to *install unknown apps*
   to any preset, pick snapshot 1–3 (1–4 on the XL), EXP 1/2 sliders, the looper (record, overdub, play, stop, play
   once, undo, reverse, half speed) and tempo with tap and MIDI clock. Keyboard shortcuts on a computer. The screen
   follows the pedal when you change presets or snapshots on it.
-- **Presets** – all 126 presets by bank (00A–41C, or 000–125), with names. Tap one to switch to it. Names come from
-  the pedal (Android app), from a setlist file exported from HX Edit, or you type them.
+- **Presets** – all 126 presets by bank (00A–41C, or 000–125), with names and favourites. Tap one to switch to it.
+  In the Android app you can also rename, copy, duplicate, move, swap and delete presets on the pedal.
 - **Editor** – open a preset (`.hlx`) or a whole setlist (`.hls`) exported from HX Edit. See the signal chain on
   paths A and B, turn blocks on and off, change every setting of every block (including the amp's cab), rename the
   preset, set the tempo, rename snapshots and set which blocks are on and which values change per snapshot, and

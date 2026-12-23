@@ -157,6 +157,7 @@ class LiveRunner(
                 "renameSnapshot" -> { s.renameSnapshot(int(a, "index"), a["name"] as String); preset() }
                 "select" -> { s.selectPreset(int(a, "bank"), int(a, "index")); preset() }
                 "save" -> { s.savePreset(int(a, "bank"), int(a, "index"), a["name"] as String); preset() }
+                "clear" -> { s.clearPreset(int(a, "bank"), int(a, "index")); "{}" }
                 "rename" -> { s.renamePreset(int(a, "bank"), int(a, "index"), a["name"] as String); "{}" }
                 "swap" -> { s.swapModel(int(a, "slot"), int(a, "model"), (a["paired"] as? Number)?.toInt() ?: -1); preset() }
                 "add" -> {

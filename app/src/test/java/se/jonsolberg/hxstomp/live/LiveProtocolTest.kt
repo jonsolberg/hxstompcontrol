@@ -91,6 +91,8 @@ class LiveProtocolTest {
         assertEquals("83660e642865826203648317c2194c1aff", h(Edits.swapModel(14, 3, 76, -1)))
         assertEquals("83660f642765826204638213061483188317c2194c1aff09010ac3", h(Edits.addBlock(15, 4, 76, -1)))
         assertEquals("8366106438658262046600", h(Edits.bypassToSwitch(16, 4, 0)))
+        // op 16: empty preset 05 of setlist 0
+        assertEquals("836612641065826b006c05", h(Edits.clearPreset(18, 0, 5)))
         // op 42: the input's source (Return L/R = 4) on the input node at slot 0
         assertEquals("836611642a658262003304", h(Edits.setIo(17, 0, 4, null)))
     }

@@ -529,3 +529,32 @@ input.switch:disabled { opacity: .5; }
 .stage .slab { font: 700 15px/1.1 system-ui; max-width: 95%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .stage .ssmall { min-height: 40px; padding: 6px 14px; display: inline-flex; align-items: center; gap: 6px; }
 .stage .ssmall.on { background: #1f9d55; border-color: #1f9d55; }
+
+.pr .more { min-height: 0; width: 34px; height: 34px; padding: 0; font-size: 18px; line-height: 1; border: 0; background: transparent; color: var(--muted); flex: none; }
+.pr .more:hover { background: var(--panel2); }
+.lvwait { display: flex; align-items: center; gap: 10px; justify-content: center; padding: 18px; color: var(--muted); }
+
+/* ---------------------------------------------------------------- editor: bigger, easier targets */
+.chaintiles { overflow-x: auto; overscroll-behavior-x: contain; padding: 4px 2px 6px; scrollbar-width: thin; }
+.chaintiles .trow { width: max-content; min-width: 100%; gap: 5px; }
+.chaintiles .tile { flex: 0 0 60px; width: 60px; height: 60px; max-width: none; border-radius: 10px; }
+.chaintiles .tile .tab { font-size: 11px; }
+.chaintiles .tile .tn { font-size: 9.5px; -webkit-line-clamp: 2; }
+.chaintiles .tile.io { flex: 0 0 30px; width: 30px; height: 60px; }
+.chaintiles .tile.empty { font-size: 22px; }
+.ihead .icon, .ihead > .small { min-width: 44px; height: 44px; }
+.ihead .model { min-height: 44px; }
+.ihead .model .mn { font-size: 17px; }
+.iacts { margin-top: 10px; gap: 8px; }
+.iacts button { flex: 1; min-height: 44px; }
+.seg.small button { min-height: 40px; padding: 6px 12px; }
+.knobs { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 10px 4px; }
+.kn { width: 58px; height: 58px; }
+.kname { font-size: 12px; }
+.kv { font-size: 13.5px; padding: 4px 8px; }
+.ktog { width: 62px; height: 36px; }
+.ksel { font-size: 14px; padding: 8px; }
+.kbox { height: 58px; }
+.picklist .pick, .recent .pick { min-height: 46px; }
+.catchips button { min-height: 38px; }
+.lvbar .snaps button { min-height: 40px; }

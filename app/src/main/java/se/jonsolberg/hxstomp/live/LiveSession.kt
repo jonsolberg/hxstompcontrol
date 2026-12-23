@@ -248,7 +248,22 @@ class LiveSession(
         }
     }
 
-    fun savePreset(bank: Int, index: Int, name: String) = sendEdit(Edits.savePreset(bumpTxn(), bank, index, name), "saving the preset")
+    /**
+     * Saving, renaming and emptying presets write the pedal's flash. It answers at once but commits a
+     * moment later, and flash writes fired into that window can pile up and jam it (TonePush measured
+     * ~300 ms commits and waits 750 ms), so each one is followed by a pause.
+     */
+    private fun settleFlash() = sleep(750)
+
+    fun savePreset(bank: Int, index: Int, name: String) {
+        sendEdit(Edits.savePreset(bumpTxn(), bank, index, name), "saving the preset")
+        settleFlash()
+    }
+
+    fun clearPreset(bank: Int, index: Int) {
+        sendEdit(Edits.clearPreset(bumpTxn(), bank, index), "emptying the preset")
+        settleFlash()
+    }
 
     fun renamePreset(bank: Int, index: Int, name: String) {
         val t = bumpTxn()
@@ -257,6 +272,7 @@ class LiveSession(
         // A reply of 103: 1 means "accepted"; only 255 is a refusal.
         Wire.rejection(ack.body)?.let { throw LiveException(refusal("the new name", it.second)) }
         ackStatus()
+        settleFlash()
     }
 
     // ------------------------------------------------------------------ reading
