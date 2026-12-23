@@ -148,6 +148,11 @@ table.grid th { font-size: 12px; color: var(--muted); font-weight: 600; }
 .blk.off { opacity: .45; border-style: dashed; }
 .blk.sel { outline: 3px solid var(--accent); outline-offset: 1px; }
 .blk.io { --bc: #6b7280; min-width: 64px; }
+.chain.wrap .path { flex-wrap: wrap; row-gap: 8px; }
+.blk.empty { --bc: var(--line); min-width: 44px; border-style: dashed; text-align: center; color: var(--muted); background: transparent; }
+.blk.empty .bn { font-size: 18px; line-height: 20px; }
+.picklist { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; max-height: 420px; overflow: auto; }
+.picklist .pick { text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .params { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 6px 18px; }
 .param { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; padding: 4px 0; border-bottom: 1px dashed var(--line); }
 .param .pn { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

@@ -44,21 +44,27 @@ To install the APK, allow your browser or file manager to *install unknown apps*
   changes.
 - **System** – a checklist of the pedal settings Direct mode needs, ticked off when the app sees them work; the
   MIDI channel, pedal model (HX Stomp or XL), preset numbering, theme and your own footswitch labels and colours.
+- **Live editing** (Android app) – edit the preset on the pedal itself, see below.
 - **Demo mode** – add `?demo` to the address (or start the app with `--ez demo true`) to try everything without a pedal.
 
-### What's not possible (yet)
+### Live editing (Android app, early test version)
 
-Line 6's official MIDI implementation can switch presets and snapshots and press the pedal's controls, but it can't
-read or change a preset's blocks or the global settings. **Live editing on the pedal** therefore needs the private
-USB protocol HX Edit uses. That's being worked out step by step and will come later; the Android app already uses
-it to read the preset names.
+Connect the pedal with a USB cable and open **Editor › On the pedal** to change the current preset live, like HX
+Edit: blocks on/off, every parameter, model changes, add, move and remove blocks, snapshots, footswitch assignments,
+save and rename. Changes made on the pedal show up in the app.
+
+Model and parameter names aren't sent by the pedal. They come from your own HX Edit: zip its `res` folder (or at
+least `Helix.sym`, `HelixModelDefs.bin`, `HelixControls.json` and the `.models` files), copy the zip to the phone
+and import it once. The app ships none of Line 6's data.
+
+Close HX Edit first. If the pedal ever stops responding, unplug its power supply for a moment.
 
 ## Which browser to use
 
 | | Direct, Presets, MIDI | Editor |
 |---|---|---|
 | **Firefox, Chrome, Edge or Opera** on a computer | ✅ (asks for MIDI permission the first time) | ✅ |
-| **Android app** | ✅ plus reading preset names from the pedal | ✅ |
+| **Android app** | ✅ plus reading preset names from the pedal | ✅ plus live editing on the pedal |
 | Safari, iPhone/iPad | ❌ no Web MIDI | ✅ |
 
 Web MIDI only works on secure (https) pages, so use the link at the top rather than a copy opened from your disk.
@@ -104,14 +110,16 @@ selects a preset, and these control changes do the rest. Footswitches are sent a
 
 - **Web**: plain HTML/CSS/JS in [`web/`](web), no build step. The `pages` workflow publishes it to GitHub Pages.
 - **Android**: the app bundles `web/` as its assets and adds a native bridge ([`MainActivity.kt`](app/src/main/java/se/jonsolberg/hxstomp/MainActivity.kt))
-  for USB MIDI (`android.media.midi`), saving files and reading preset names through the pedal's editor interface
-  ([`usb/`](app/src/main/java/se/jonsolberg/hxstomp/usb)). Push to GitHub – the `build` workflow runs the tests, builds
+  for USB MIDI (`android.media.midi`), saving files, reading preset names ([`usb/`](app/src/main/java/se/jonsolberg/hxstomp/usb))
+  and live editing ([`live/`](app/src/main/java/se/jonsolberg/hxstomp/live)) through the pedal's editor interface. Push to GitHub – the `build` workflow runs the tests, builds
   the APK and publishes it as a release. The `Screenshots` workflow runs the app on an emulator in demo mode.
 
 ## Credits
 
 Reading preset names uses the USB protocol as documented by [OpenHX](https://github.com/allansomensi/openhx)
-(MIT licence, © 2026 Allan Somensi) – see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The MIDI implementation
+(MIT). Live editing follows the protocol documented by [fretwire](https://github.com/john-baxter-dev/fretwire) (MIT),
+with safety notes from [TonePush](https://github.com/crmne/tonepush) and
+[hxtra-editor](https://github.com/danisommer/hxtra-editor) – see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The MIDI implementation
 follows the HX Stomp Owner's Manual. Line 6, HX Stomp, HX Edit and Helix are trademarks of Yamaha Guitar Group, Inc.
 
 ## Support

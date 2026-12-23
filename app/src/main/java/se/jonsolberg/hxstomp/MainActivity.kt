@@ -43,6 +43,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import org.json.JSONArray
 import org.json.JSONObject
+import se.jonsolberg.hxstomp.live.LiveRunner
 import se.jonsolberg.hxstomp.usb.HxSession
 import se.jonsolberg.hxstomp.usb.HxUsbConnection
 import java.io.IOException
@@ -55,7 +56,7 @@ import java.util.concurrent.locks.LockSupport
 /**
  * Hosts the bundled editor (assets = the web version in ../web) in a WebView and gives it
  *  - USB MIDI through android.media.midi (Direct mode, the documented MIDI implementation), and
- *  - the pedal's own USB editor interface, used only to read the preset names (experimental).
+ *  - the pedal's own USB editor interface: preset names, and live editing (experimental).
  */
 class MainActivity : ComponentActivity() {
     private lateinit var web: WebView
@@ -72,7 +73,9 @@ class MainActivity : ComponentActivity() {
     @Volatile private var clockBpm = 120.0
     private var clockThread: Thread? = null
 
-    private var pendingPresetsId = -1
+    private var pendingUsb: ((Boolean) -> Unit)? = null
+    private val live = LiveRunner(::openLiveUsb, { ev -> js("window.__hxLive&&__hxLive(${JSONObject.quote(ev)})") }, ::log)
+    private val closeLiveLater = Runnable { if (live.running) live.stop() }
     private val usbLog = ArrayList<String>()
     private val time = SimpleDateFormat("HH:mm:ss.SSS", Locale.ROOT)
 
@@ -81,6 +84,10 @@ class MainActivity : ComponentActivity() {
 
     private val openFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         fileCallback?.onReceiveValue(if (uri != null) arrayOf(uri) else null)
+        fileCallback = null
+    }
+    private val openFiles = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        fileCallback?.onReceiveValue(if (uris.isNotEmpty()) uris.toTypedArray() else null)
         fileCallback = null
     }
     private val createFile = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
@@ -95,12 +102,15 @@ class MainActivity : ComponentActivity() {
 
     private val usbReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action != ACTION_USB_PERMISSION) return
-            val id = pendingPresetsId
-            pendingPresetsId = -1
-            if (id < 0) return
-            if (intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)) readPresets(id)
-            else reply(id, false, "USB permission was denied")
+            when (intent.action) {
+                ACTION_USB_PERMISSION -> {
+                    val then = pendingUsb ?: return
+                    pendingUsb = null
+                    then(intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false))
+                }
+                // Unplugged: stop at once, there's nothing left to close politely.
+                UsbManager.ACTION_USB_DEVICE_DETACHED -> if (live.running) io.execute { live.stop(500) }
+            }
         }
     }
 
@@ -143,7 +153,10 @@ class MainActivity : ComponentActivity() {
             override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
                 fileCallback?.onReceiveValue(null)
                 fileCallback = callback
-                return try { openFile.launch(arrayOf("*/*")); true } catch (_: ActivityNotFoundException) { fileCallback = null; false }
+                return try {
+                    if (params.mode == FileChooserParams.MODE_OPEN_MULTIPLE) openFiles.launch(arrayOf("*/*")) else openFile.launch(arrayOf("*/*"))
+                    true
+                } catch (_: ActivityNotFoundException) { fileCallback = null; false }
             }
         }
         web.addJavascriptInterface(Bridge(), "HXNative")
@@ -154,7 +167,7 @@ class MainActivity : ComponentActivity() {
             }
         })
 
-        ContextCompat.registerReceiver(this, usbReceiver, IntentFilter(ACTION_USB_PERMISSION), ContextCompat.RECEIVER_NOT_EXPORTED)
+        ContextCompat.registerReceiver(this, usbReceiver, IntentFilter(ACTION_USB_PERMISSION).apply { addAction(UsbManager.ACTION_USB_DEVICE_DETACHED) }, ContextCompat.RECEIVER_NOT_EXPORTED)
         midiManager = getSystemService(Context.MIDI_SERVICE) as MidiManager?
         // Connect by itself when the pedal is plugged in.
         @Suppress("DEPRECATION")
@@ -178,7 +191,21 @@ class MainActivity : ComponentActivity() {
         web.saveState(outState)
     }
 
+    // A live session is closed properly when the app is left for a while, so the pedal never sits
+    // in a half-open session if Android ends the app in the background.
+    override fun onStart() {
+        super.onStart()
+        ui.removeCallbacks(closeLiveLater)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (live.running) ui.postDelayed(closeLiveLater, if (isFinishing) 0 else 60_000)
+    }
+
     override fun onDestroy() {
+        ui.removeCallbacks(closeLiveLater)
+        live.stop()
         closeMidi()
         try { unregisterReceiver(usbReceiver) } catch (_: Exception) { }
         io.shutdownNow()
@@ -278,15 +305,41 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun requestPresets(id: Int) {
+    /** Asks for USB access to the pedal if needed, then runs [then] (true = allowed). */
+    private fun withUsb(id: Int, then: () -> Unit) {
         val usb = getSystemService(UsbManager::class.java)
         val device: UsbDevice = HxUsbConnection.findDevice(usb)
-            ?: return reply(id, false, "No HX Stomp found on USB")
-        if (usb.hasPermission(device)) { readPresets(id); return }
-        pendingPresetsId = id
+            ?: return reply(id, false, "No HX Stomp found on USB. Connect it with a USB data cable (USB-C/OTG).")
+        if (usb.hasPermission(device)) { then(); return }
+        pendingUsb = { ok -> if (ok) then() else reply(id, false, "USB permission was denied") }
         val flags = if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
         val pi = PendingIntent.getBroadcast(this, 0, Intent(ACTION_USB_PERMISSION).setPackage(packageName), flags)
         usb.requestPermission(device, pi)
+    }
+
+    private fun requestPresets(id: Int) {
+        // While live editing, the session that's already open lists them.
+        if (live.running) { live.submit(LiveRunner.Cmd("list", emptyMap()) { ok, p -> reply(id, ok, p) }); return }
+        withUsb(id) { readPresets(id) }
+    }
+
+    private fun openLiveUsb(): Pair<se.jonsolberg.hxstomp.usb.BulkTransport, () -> Unit> {
+        val usb = getSystemService(UsbManager::class.java)
+        val device = HxUsbConnection.findDevice(usb) ?: throw IOException("No HX Stomp found on USB")
+        val c = HxUsbConnection.open(usb, device, ::log)
+        return c to { c.close() }
+    }
+
+    private fun liveOpen(id: Int) {
+        ui.removeCallbacks(closeLiveLater)
+        withUsb(id) { live.start { ok, p -> reply(id, ok, p) } }
+    }
+
+    private fun jsonToKotlin(v: Any?): Any? = when (v) {
+        is JSONObject -> v.keys().asSequence().associateWith { jsonToKotlin(v.opt(it)) }
+        is JSONArray -> (0 until v.length()).map { jsonToKotlin(v.opt(it)) }
+        JSONObject.NULL -> null
+        else -> v
     }
 
     private fun readPresets(id: Int) {
@@ -326,6 +379,14 @@ class MainActivity : ComponentActivity() {
         @JavascriptInterface fun midiClockStop() { stopClock() }
 
         @JavascriptInterface fun pedalPresets(id: Int) { ui.post { requestPresets(id) } }
+        @JavascriptInterface fun liveOpen(id: Int) { ui.post { liveOpen(id) } }
+        @JavascriptInterface fun liveClose() { io.execute { live.stop() } }
+        @JavascriptInterface fun liveRunning(): Boolean = live.running
+        @JavascriptInterface fun liveCmd(id: Int, op: String, args: String) {
+            @Suppress("UNCHECKED_CAST")
+            val a = try { jsonToKotlin(JSONObject(args)) as Map<String, Any?> } catch (e: Exception) { return reply(id, false, "Bad command") }
+            live.submit(LiveRunner.Cmd(op, a) { ok, p -> reply(id, ok, p) })
+        }
         @JavascriptInterface fun pedalLog(): String = synchronized(usbLog) { usbLog.joinToString("\n") }
 
         @JavascriptInterface fun saveFile(id: Int, name: String, b64: String) {
@@ -344,4 +405,4 @@ class MainActivity : ComponentActivity() {
 }
 
 /** The app version, shown in the web UI (kept here so no BuildConfig generation is needed). */
-object BuildConfigVersion { const val NAME = "0.2.5" }
+object BuildConfigVersion { const val NAME = "0.3.0" }

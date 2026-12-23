@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.2.5';
+  var VERSION = '0.3.0';
   var PF = window.HXPlatform, HLX = window.HLX, CC = window.HXMidiMap.CC;
 
   // ------------------------------------------------------------------ settings (kept in the browser)
@@ -155,6 +155,11 @@
 
   function selectPreset(slot) {
     if (slot < 0 || slot >= count()) return;
+    if (S.live && S.live.conn) {
+      S.live.sel = null; S.live.picker = null;
+      lv('select', { bank: 0, index: slot }, { busy: true, clean: true }).then(function (r) { if (r) { S.preset = slot; S.snapshot = null; refreshDirect(); refreshPresetMarks(); } });
+      return;
+    }
     if (pc(slot)) { S.preset = slot; S.snapshot = null; syncFootswitches(); refreshDirect(); refreshPresetMarks(); }
   }
   function stepPreset(dir) {
@@ -225,10 +230,11 @@
   function renderStatus() {
     var b = $('status');
     b.innerHTML = '';
-    add(b, [h('span', { class: 'dot' + (S.midi.connected ? ' ok' : '') }),
-      h('span', null, S.midi.connected ? S.midi.name : (S.midi.available() ? 'Connect pedal' : 'No MIDI in this browser'))]);
+    var live = S.live && S.live.conn;
+    add(b, [h('span', { class: 'dot' + (S.midi.connected || live ? ' ok' : '') }),
+      h('span', null, S.midi.connected ? S.midi.name : live ? 'Live editing' : (S.midi.available() ? 'Connect pedal' : 'No MIDI in this browser'))]);
     var sp = S.preset != null ? ' · ' + label(S.preset) : '';
-    if (S.midi.connected && sp) add(b.lastChild, sp);
+    if ((S.midi.connected || live) && sp) add(b.lastChild, sp);
   }
   async function connect(prefer) {
     try {
@@ -254,7 +260,7 @@
   }
   var HTTPS = 'https://jonsolberg.github.io/hxstompcontrol/';
   function notConnectedNote() {
-    if (S.midi.connected) return null;
+    if (S.midi.connected || (S.live && S.live.conn)) return null;
     if (!PF.isAndroid && !PF.isDemo && !window.isSecureContext) {
       return h('div', { class: 'warn' }, h('b', null, 'Direct mode needs the secure (https) version. '),
         'Browsers only allow USB MIDI on https pages. The Editor works here too. ',
@@ -665,9 +671,318 @@
   }
   function changed() { S.dirty = true; var b = $('dirtyMark'); if (b) b.style.display = ''; }
 
+  // ---------------------------------------------------------------- Live editing (on the pedal)
+  var LV = window.HXLive;
+  var L = S.live = { conn: false, busy: false, info: null, p: null, sel: null, picker: null, dirty: false, catLoaded: false };
+  function liveAvailable() { return !!LV && LV.Link.available(); }
+  function lvSlots() { return L.p && L.p.dsps && L.p.dsps[0] ? L.p.dsps[0].slots : []; }
+  function lvSlot(n) { return lvSlots().filter(function (x) { return x.slot === n; })[0] || null; }
+  function lvIsBlock(x) { return x && (x.kind === 6 || x.kind === 7); }
+  function lvTake(r) { if (r && r.preset) { L.p = r.preset; L.info = r.info || L.info; if (L.sel != null && !lvSlot(L.sel)) L.sel = null; } }
+  function lvRefresh() { if (S.page === 'editor') render(); renderStatus(); }
+
+  async function liveConnect() {
+    if (L.busy) return;
+    L.busy = true; lvRefresh();
+    try {
+      if (!L.catLoaded) { await LV.Catalog.load(); L.catLoaded = true; }
+      lvTake(await LV.Link.open());
+      L.conn = true; L.dirty = false;
+      if (L.info) { S.preset = L.info.index; }
+      toast('Connected to the pedal for live editing');
+    } catch (e) { errToast(e); }
+    L.busy = false; lvRefresh();
+  }
+  function liveDisconnect() { LV.Link.close(); }
+  /** Runs one command on the pedal; [reread] = the reply carries the preset as it is now. */
+  async function lv(op, args, opts) {
+    opts = opts || {};
+    if (!L.conn) { toast('Not connected to the pedal', 'err'); return null; }
+    if (opts.busy) { L.busy = true; lvRefresh(); }
+    try {
+      var r = await LV.Link.cmd(op, args);
+      lvTake(r);
+      if (opts.dirty !== false) L.dirty = opts.clean ? false : true;
+      return r;
+    } catch (e) { errToast(e); return null; }
+    finally { if (opts.busy) { L.busy = false; } if (opts.busy || opts.render) lvRefresh(); }
+  }
+  if (LV) LV.Link.onEvent(function (ev) {
+    var x;
+    if (ev.type === 'closed') {
+      var was = L.conn; L.conn = false; L.busy = false;
+      if (was && ev.reason) toast('Live editing stopped: ' + ev.reason, 'err');
+      lvRefresh(); return;
+    }
+    if (ev.type === 'preset') { lvTake(ev); L.dirty = false; if (L.info) S.preset = L.info.index; lvRefresh(); return; }
+    if (ev.type === 'bypass' && (x = lvSlot(ev.slot))) { x.on = ev.on; L.dirty = true; lvRefresh(); return; }
+    if (ev.type === 'param' && (x = lvSlot(ev.slot))) {
+      var arr = ev.paired ? x.pparams : x.params; if (!arr) return;
+      var i = ev.extra ? arr.length - 1 : ev.param;
+      if (i < 0 || i >= arr.length) return;
+      arr[i] = ev.value; L.dirty = true;
+      var el = document.getElementById('lp-' + ev.slot + '-' + (ev.paired ? 1 : 0) + '-' + i);
+      if (el && el.__set) el.__set(ev.value); else if (S.page === 'editor' && L.sel === ev.slot) render();
+    }
+  });
+
+  // Values go out one at a time per control, always the newest one.
+  var lvSending = {};
+  function lvSendParam(slot, idx, tv, paired, extra) {
+    var key = slot + '/' + (paired ? 1 : 0) + '/' + idx, q = lvSending[key];
+    if (q) { q.next = tv; return; }
+    q = lvSending[key] = { next: tv };
+    (async function pump() {
+      while (q.next) {
+        var v = q.next; q.next = null;
+        await lv('param', { slot: slot, index: idx, value: v, paired: !!paired, extra: !!extra });
+      }
+      delete lvSending[key];
+    })();
+  }
+
+  function pageLive(page) {
+    if (!L.conn) {
+      add(page, h('div', { class: 'card' }, h('h2', null, 'Edit on the pedal'),
+        h('p', null, 'Connect the HX Stomp with a USB cable to change the current preset live, like HX Edit: turn blocks on and off, set every parameter, change models, add, move and remove blocks, switch and rename snapshots, set footswitches, and save.'),
+        h('p', { class: 'muted small' }, 'Close HX Edit on any computer the pedal is connected to. Changes are heard at once; they stay on the pedal only when you save.'),
+        h('div', { class: 'row' }, h('button', { class: 'primary', disabled: L.busy, onclick: liveConnect }, L.busy ? 'Connecting…' : 'Connect to the pedal'))),
+        h('div', { class: 'warn' }, h('b', null, 'Early test version. '), 'Live editing uses the pedal\'s private USB protocol, worked out by others (fretwire). If the pedal ever stops responding, unplug its power supply for a moment.'));
+      add(page, catalogCard());
+      return;
+    }
+    var info = L.info || {};
+    add(page, h('div', { class: 'card' },
+      h('div', { class: 'row' },
+        h('span', { class: 'pill' }, info.index != null ? label(info.index) : '—'),
+        h('b', { style: 'font-size:17px' }, info.name || 'Preset'),
+        L.dirty ? h('span', { class: 'pill' }, 'changed') : null,
+        h('span', { class: 'grow' }),
+        L.busy ? h('span', { class: 'muted small' }, 'working…') : null),
+      h('div', { class: 'row', style: 'margin-top:10px' },
+        h('button', { class: 'primary', onclick: liveSave }, 'Save'),
+        h('button', { onclick: liveSaveAs }, 'Save to…'),
+        h('button', { onclick: liveRename }, 'Rename'),
+        h('button', { onclick: function () { setPage('presets'); } }, 'Presets'),
+        h('button', { onclick: function () { lv('read', {}, { busy: true, dirty: false }); } }, 'Reload'),
+        h('button', { onclick: liveDisconnect }, 'Disconnect'))));
+
+    // snapshots
+    var names = (L.p && L.p.snapshots) || [];
+    add(page, h('div', { class: 'card' }, h('div', { class: 'row' }, h('b', null, 'Snapshot'),
+      h('div', { class: 'seg' }, names.map(function (n, i) {
+        return h('button', { class: L.p.snapshot === i ? 'on' : '', onclick: function () { lv('snapshot', { index: i }, { render: true, dirty: false }); } }, n || ('Snapshot ' + (i + 1)));
+      })),
+      h('button', { class: 'small', title: 'Rename this snapshot', onclick: function () {
+        var i = L.p.snapshot || 0, v = prompt('Name for snapshot ' + (i + 1), names[i] || '');
+        if (v != null) lv('renameSnapshot', { index: i, name: v.slice(0, 16) }, { render: true });
+      } }, '✎'))));
+
+    // the chain
+    var chain = h('div', { class: 'chain wrap' });
+    var slots = lvSlots(), dsp = L.p.dsps[0];
+    [0, 1].forEach(function (row) {
+      var pos = slots.filter(function (x) { return x.row === row && (x.kind === 6 || x.kind === 7 || x.kind === 8); });
+      if (row === 1 && !dsp.split && !pos.some(lvIsBlock)) return;
+      var pr = h('div', { class: 'path' }, h('span', { class: 'pl' }, row ? 'B' : 'A'));
+      pos.forEach(function (x, j) { if (j) pr.appendChild(h('div', { class: 'wire' })); pr.appendChild(lvChip(x)); });
+      chain.appendChild(pr);
+    });
+    add(page, h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'Signal chain'), chain,
+      h('p', { class: 'muted small', style: 'margin:6px 0 0' }, 'Tap a block to edit it, or an empty place to add one.')));
+
+    var sel = L.sel != null ? lvSlot(L.sel) : null;
+    if (L.picker) add(page, pickerCard());
+    else if (sel && lvIsBlock(sel)) add(page, lvBlockCard(sel));
+    else if (sel && sel.kind === 8) add(page, h('div', { class: 'card', id: 'blockCard' }, h('h3', { style: 'margin-top:0' }, 'Empty place'),
+      h('button', { class: 'primary', onclick: function () { openPicker('add', sel.slot); } }, 'Add a block here…')));
+    add(page, catalogCard());
+  }
+
+  function lvChip(x) {
+    if (x.kind === 8) return h('div', { class: 'blk empty' + (L.sel === x.slot ? ' sel' : ''), onclick: function () { L.sel = x.slot; L.picker = null; render(); } },
+      h('div', { class: 'bt' }, ''), h('div', { class: 'bn' }, '+'));
+    var m = LV.Catalog.model(x.model);
+    return h('div', { class: 'blk' + (x.on === false ? ' off' : '') + (L.sel === x.slot ? ' sel' : ''), style: '--bc:' + m.color, title: m.sym || '',
+      onclick: function () { L.sel = x.slot; L.picker = null; render(); setTimeout(function () { var c = $('blockCard'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }, 50); } },
+      h('div', { class: 'bt' }, (x.fs ? 'FS' + x.fs + ' · ' : '') + (x.kind === 7 ? 'Looper' : m.catName || '')),
+      h('div', { class: 'bn' }, x.label || m.name));
+  }
+
+  function lvBlockCard(x) {
+    var m = LV.Catalog.model(x.model);
+    var card = h('div', { class: 'card', id: 'blockCard' });
+    var fsSel = h('select', { onchange: async function () {
+      var to = +this.value;
+      if (x.fs) { if (!await lv('assign', { slot: x.slot, fs: x.fs, on: false })) return render(); }
+      if (to) await lv('assign', { slot: x.slot, fs: to, on: true });
+      render();
+    } }, [0, 1, 2, 3, 4, 5].map(function (n) { return h('option', { value: n, selected: (x.fs || 0) === n }, n ? 'FS' + n + (n > 3 ? ' (external)' : '') : 'No footswitch'); }));
+    add(card, h('div', { class: 'row' },
+      h('h3', { style: 'margin:0', class: 'grow' }, m.name, ' ', m.catName ? h('span', { class: 'pill' }, m.catName) : null),
+      h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: x.on !== false, onchange: function () {
+        var on = this.checked; x.on = on; lv('bypass', { slot: x.slot, on: on }, { render: true });
+      } }), 'On')));
+    add(card, h('div', { class: 'row', style: 'margin:8px 0' },
+      h('span', { class: 'muted small' }, 'Bypass on'), fsSel,
+      h('span', { class: 'grow' }),
+      x.kind === 6 ? h('button', { onclick: function () { openPicker('swap', x.slot); } }, 'Change model…') : null,
+      lvMoveSelect(x),
+      h('button', { onclick: function () { if (confirm('Remove ' + m.name + ' from the preset?')) { L.sel = null; lv('delete', { slot: x.slot }, { busy: true }); } } }, 'Remove')));
+    if (!LV.Catalog.data) add(card, h('p', { class: 'muted small' }, 'Import the model names from HX Edit (below) to see what each value is.'));
+    add(card, lvParams(x, LV.Catalog.describe(x.model, x.params), false));
+    if (x.paired != null) {
+      var pm = LV.Catalog.model(x.paired);
+      add(card, [h('h3', null, 'Cab: ', pm.name), lvParams(x, LV.Catalog.describe(x.paired, x.pparams || []), true)]);
+    }
+    return card;
+  }
+
+  function lvMoveSelect(x) {
+    var empties = lvSlots().filter(function (s) { return s.kind === 8; });
+    if (!empties.length) return null;
+    return h('select', { onchange: function () {
+      if (!this.value) return;
+      var to = +this.value; L.sel = to; lv('move', { src: x.slot, dst: to }, { busy: true });
+    } }, [h('option', { value: '' }, 'Move to…')].concat(empties.map(function (s) {
+      return h('option', { value: s.slot }, 'Path ' + (s.row ? 'B' : 'A') + ', place ' + (s.row ? s.index - (L.p.dsps[0].splitIndex || 10) : s.index));
+    })));
+  }
+
+  function lvParams(x, list, paired) {
+    var grid = h('div', { class: 'params' });
+    list.forEach(function (p) {
+      if (!p.settable) return;
+      var id = 'lp-' + x.slot + '-' + (paired ? 1 : 0) + '-' + p.i, out = h('span', { class: 'muted small', style: 'min-width:54px;text-align:right' }, LV.display(p)), ctl;
+      function send(v) { var tv = [p.t, v]; (paired ? x.pparams : x.params)[p.i] = tv; p.v = v; out.textContent = LV.display(p); lvSendParam(x.slot, p.i, tv, paired, p.extra); }
+      if (p.t === 'b') {
+        ctl = h('input', { type: 'checkbox', id: id, checked: !!p.v, onchange: function () { send(this.checked); } });
+        ctl.__set = function (tv) { ctl.checked = !!tv[1]; p.v = tv[1]; out.textContent = LV.display(p); };
+      } else if (p.ctl && p.ctl.l) {
+        var base = p.min != null ? p.min : 0;
+        ctl = h('select', { id: id, onchange: function () { send(+this.value); } }, p.ctl.l.map(function (lab, k) { return h('option', { value: base + k, selected: Math.round(p.v) === base + k }, lab); }));
+        out.textContent = '';
+        ctl.__set = function (tv) { ctl.value = tv[1]; p.v = tv[1]; };
+      } else {
+        var lo = p.min != null ? p.min : (p.t === 'f' ? 0 : Math.min(0, p.v)), hi = p.max != null ? p.max : (p.t === 'f' ? Math.max(1, p.v) : Math.max(10, p.v));
+        ctl = h('input', { type: 'range', id: id, min: lo, max: hi, step: p.t === 'f' ? (hi - lo) / 200 : 1, value: p.v, style: 'width:150px',
+          oninput: function () { send(p.t === 'f' ? +this.value : Math.round(+this.value)); } });
+        ctl.__set = function (tv) { ctl.value = tv[1]; p.v = tv[1]; out.textContent = LV.display(p); };
+      }
+      grid.appendChild(h('div', { class: 'param' }, h('span', { class: 'pn', title: p.sym }, p.name), h('span', { class: 'row', style: 'gap:6px;flex-wrap:nowrap' }, ctl, out)));
+    });
+    return grid;
+  }
+
+  // the model browser
+  function openPicker(mode, slot) {
+    if (!LV.Catalog.data) { toast('Import the model names from HX Edit first (at the bottom of this page)', 'err'); return; }
+    var x = lvSlot(slot), cur = x && lvIsBlock(x) ? LV.Catalog.model(x.model).cat : null;
+    if (x && x.paired != null) cur = 100;
+    L.picker = { mode: mode, slot: slot, cat: cur || 3, q: '', stereo: false };
+    render();
+    setTimeout(function () { var c = $('pickerCard'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }, 50);
+  }
+  function pickerCard() {
+    var pk = L.picker, list = h('div', { class: 'picklist' });
+    function fill() {
+      list.innerHTML = '';
+      var q = pk.q.trim().toLowerCase();
+      LV.Catalog.choices(pk.cat, pk.stereo).filter(function (c) { return !q || c.name.toLowerCase().indexOf(q) >= 0; }).forEach(function (c) {
+        list.appendChild(h('button', { class: 'pick', onclick: function () { choose(c); } }, c.name));
+      });
+      if (!list.firstChild) list.appendChild(h('p', { class: 'muted' }, 'Nothing here.'));
+    }
+    async function choose(c) {
+      var slot = pk.slot; L.picker = null; L.sel = slot;
+      var args = { slot: slot, model: c.index, paired: c.paired };
+      if (pk.mode === 'add') { var single = c.dual ? LV.Catalog.dualSingle(c.index) : -1; if (single >= 0) args.single = single; }
+      await lv(pk.mode, args, { busy: true });
+    }
+    var card = h('div', { class: 'card', id: 'pickerCard' },
+      h('div', { class: 'row' }, h('h3', { style: 'margin:0', class: 'grow' }, pk.mode === 'add' ? 'Add a block' : 'Change the model'),
+        h('button', { onclick: function () { L.picker = null; render(); } }, 'Cancel')),
+      h('div', { class: 'row', style: 'margin:10px 0' },
+        h('select', { onchange: function () { pk.cat = +this.value; fill(); } }, LV.PICKER_ORDER.map(function (c) { return h('option', { value: c, selected: pk.cat === c }, LV.CAT[c][0]); })),
+        h('input', { type: 'search', placeholder: 'Find…', class: 'grow', oninput: function () { pk.q = this.value; fill(); } }),
+        h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: pk.stereo, onchange: function () { pk.stereo = this.checked; fill(); } }), 'Stereo')),
+      list);
+    fill();
+    return card;
+  }
+
+  // saving
+  function lvName(def) {
+    var v = prompt('Preset name (up to 16 characters)', def || '');
+    return v == null ? null : v.slice(0, 16);
+  }
+  async function liveSave() {
+    var i = L.info; if (!i) return;
+    var n = lvName(i.name); if (n == null) return;
+    if (await lv('save', { bank: i.bank || 0, index: i.index, name: n }, { busy: true, clean: true })) {
+      names()[i.index] = n; saveSettings(); toast('Saved as ' + label(i.index) + ' ' + n);
+    }
+  }
+  async function liveSaveAs() {
+    var i = L.info || {};
+    var where = prompt('Save to which preset? (for example ' + label(Math.min(count() - 1, (i.index || 0) + 1)) + ')', '');
+    if (where == null) return;
+    var to = parseLabel(where);
+    if (to == null) { toast('Don\'t know preset ' + where, 'err'); return; }
+    if (to !== i.index && !confirm('This replaces preset ' + label(to) + (nameOf(to) ? ' "' + nameOf(to) + '"' : '') + ' on the pedal. Go on?')) return;
+    var n = lvName(i.name); if (n == null) return;
+    if (await lv('save', { bank: i.bank || 0, index: to, name: n }, { busy: true, clean: true })) {
+      names()[to] = n; saveSettings(); S.preset = to; toast('Saved as ' + label(to) + ' ' + n);
+    }
+  }
+  async function liveRename() {
+    var i = L.info; if (!i) return;
+    var n = lvName(i.name); if (n == null) return;
+    if (await lv('rename', { bank: i.bank || 0, index: i.index, name: n }, { busy: true, dirty: false })) {
+      i.name = n; names()[i.index] = n; saveSettings(); toast('Renamed'); render();
+    }
+  }
+  function parseLabel(s) {
+    s = s.trim().toUpperCase();
+    var m = /^(\d{1,3})([A-D])$/.exec(s);
+    if (m) { var b = +m[1] - firstBank(), k = 'ABCD'.indexOf(m[2]); if (k < perBank()) { var v = b * perBank() + k; return v >= 0 && v < count() ? v : null; } return null; }
+    if (/^\d{1,3}$/.test(s) && +s < count()) return +s;
+    return null;
+  }
+
+  // the model names from HX Edit
+  function catalogCard() {
+    var C = LV.Catalog, has = !!C.data;
+    var input = h('input', { type: 'file', multiple: true, accept: '.zip,.sym,.bin,.json,.models', hidden: true, onchange: async function () {
+      var files = this.files; if (!files || !files.length) return;
+      try { var r = await C.importFiles(files); toast('Imported ' + r.named + ' model names from ' + r.files + ' files'); render(); }
+      catch (e) { errToast(e); }
+      this.value = '';
+    } });
+    if (PF.isDemo) return h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'Model names'),
+      h('p', { class: 'muted small' }, 'The demo pedal has made-up models. With a real pedal, the names come from your own HX Edit.'));
+    return h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'Model names'),
+      has ? h('p', null, '✓ Imported from your HX Edit (' + C.data.syms.length + ' models).')
+        : h('p', null, 'The pedal sends models and settings as numbers. Their names come from your own copy of HX Edit, imported once — the app doesn\'t include any of Line 6\'s data.'),
+      has ? null : h('ol', { class: 'small' },
+        h('li', null, 'On the computer with HX Edit, find its ', h('b', null, 'res'), ' folder (in HX Edit\'s installation folder, usually under Program Files › Line6 on Windows).'),
+        h('li', null, 'Zip the whole folder, or at least Helix.sym, HelixModelDefs.bin, HelixControls.json and the .models files, and copy the zip to the phone.'),
+        h('li', null, 'Tap Import and pick the zip.')),
+      h('div', { class: 'row' }, input,
+        h('button', { class: has ? '' : 'primary', onclick: function () { input.click(); } }, has ? 'Import again…' : 'Import…'),
+        has ? h('button', { onclick: async function () { if (confirm('Forget the imported model names?')) { await C.clear(); render(); } } }, 'Forget') : null));
+  }
+
   // ---------------------------------------------------------------- Editor
   function pageEditor() {
     var page = h('div', { class: 'page' });
+    if (liveAvailable()) {
+      if (!S.editorMode) S.editorMode = S.doc ? 'files' : 'live';
+      add(page, h('div', { class: 'seg', style: 'margin-bottom:12px' },
+        h('button', { class: S.editorMode === 'live' ? 'on' : '', onclick: function () { S.editorMode = 'live'; render(); } }, 'On the pedal'),
+        h('button', { class: S.editorMode === 'files' ? 'on' : '', onclick: function () { S.editorMode = 'files'; render(); } }, 'Files')));
+      if (S.editorMode === 'live') { pageLive(page); return page; }
+    }
     if (!S.doc) {
       var drop = h('div', { class: 'drop' },
         h('p', null, h('b', null, 'Drop a preset (.hlx) or setlist (.hls) here')),
@@ -680,9 +995,9 @@
         h('p', null, 'Edit HX Stomp presets as files: the name, tempo, every block\'s settings and on/off state, and the snapshots.'),
         drop));
       if (S.set) add(page, setlistCard());
-      add(page, h('div', { class: 'warn' }, h('b', null, 'Live editing on the pedal is coming later. '),
-        'The pedal\'s official MIDI implementation can\'t read or change a preset\'s blocks, so this works on files for now. ',
-        'In Direct mode you can still turn the pedal\'s three parameter knobs and page through the blocks.'));
+      add(page, h('div', { class: 'warn' }, liveAvailable()
+        ? ['To change the preset on the pedal itself, switch to ', h('b', null, 'On the pedal'), ' above.']
+        : [h('b', null, 'Live editing is in the Android app. '), 'Browsers can\'t reach the pedal\'s editing interface, so here it works on files. In Direct mode you can still turn the pedal\'s three parameter knobs and page through the blocks.']));
       return page;
     }
     var d = S.doc, p = d.preset;
@@ -983,21 +1298,22 @@
       h('div', { class: 'card' }, h('h2', null, 'What it does'),
         h('p', null, h('b', null, 'Direct'), ' — play the HX Stomp from the screen: footswitches, the three parameter knobs, presets, snapshots, tuner, tap tempo, all bypass, EXP 1/2, the looper and MIDI clock.'),
         h('p', null, h('b', null, 'Presets'), ' — all presets with their names; tap one to switch to it.'),
-        h('p', null, h('b', null, 'Editor'), ' — open preset (.hlx) and setlist (.hls) files exported from HX Edit and change names, tempo, block settings, blocks on/off and snapshots. Save, then import with HX Edit.'),
+        h('p', null, h('b', null, 'Editor'), ' — in the Android app, edit the preset on the pedal live. Anywhere, open preset (.hlx) and setlist (.hls) files exported from HX Edit and change names, tempo, block settings, blocks on/off and snapshots. Save, then import with HX Edit.'),
         h('p', null, h('b', null, 'MIDI'), ' — see everything that goes to and from the pedal, and send your own messages.'),
         h('p', null, h('b', null, 'System'), ' — the pedal settings Direct mode needs, with a live check, and the app\'s own settings.')),
       h('div', { class: 'card' }, h('h2', null, 'Which browser'),
         h('table', { class: 'grid' },
           h('tr', null, h('th', null, ''), h('th', null, 'Direct, Presets, MIDI'), h('th', null, 'Editor')),
           h('tr', null, h('td', null, 'Firefox, Chrome, Edge, Opera on a computer'), h('td', null, '✅ over https (asks for MIDI permission the first time)'), h('td', null, '✅')),
-          h('tr', null, h('td', null, 'Android app'), h('td', null, '✅ plus reading preset names from the pedal'), h('td', null, '✅')),
+          h('tr', null, h('td', null, 'Android app'), h('td', null, '✅ plus reading preset names from the pedal'), h('td', null, '✅ plus live editing on the pedal')),
           h('tr', null, h('td', null, 'Safari, iPhone/iPad'), h('td', null, '❌ no Web MIDI'), h('td', null, '✅')))),
       h('div', { class: 'card' }, h('h2', null, 'How Direct mode talks to the pedal'),
         h('p', null, 'Only with the MIDI messages in the HX Stomp Owner\'s Manual: Program Change 0–125 picks a preset, and these control changes do the rest. Every message goes out on the MIDI channel set under System.'),
         h('table', { class: 'grid' }, h('tr', null, h('th', null, 'CC'), h('th', null, 'Values'), h('th', null, 'What it does')), rows),
         h('p', { class: 'muted small', style: 'margin:8px 0 0' }, 'Footswitches send 127 when you press and 0 when you let go, like a real switch. On screen they latch (tap on, tap off) or, under System, act momentary. With a setlist file opened, the screen shows each preset\'s snapshot names, footswitch labels and which switches are on.')),
       h('div', { class: 'card' }, h('h2', null, 'Live editing'),
-        h('p', null, 'Changing blocks and settings directly on the pedal, like HX Edit does, needs the pedal\'s private USB protocol. It isn\'t documented by Line 6, so it\'s being worked out step by step and will come in a later version. Reading preset names in the Android app already uses it (based on the OpenHX project\'s documentation).')),
+        h('p', null, 'In the Android app, Editor › On the pedal changes the current preset on the pedal itself, like HX Edit: blocks on and off, every parameter, models, adding, moving and removing blocks, snapshots, footswitches, saving and renaming. It uses the pedal\'s private USB protocol as documented by the fretwire project, and is an early test version.'),
+        h('p', null, 'The pedal sends models and values as numbers, so the names come from your own HX Edit: zip its res folder, copy the zip to the phone and import it once on that page. Close HX Edit before connecting, and if the pedal ever stops responding, unplug its power supply for a moment.')),
       h('div', { class: 'card' }, h('h2', null, 'About'),
         h('p', null, 'HX Stomp Control ' + VERSION + ' · © 2026 Jon Solberg. Free software under the GNU GPL v3 or later. Not affiliated with Line 6.'),
         h('p', null, h('a', { href: 'https://github.com/jonsolberg/hxstompcontrol', target: '_blank', rel: 'noopener' }, 'Source and help on GitHub'), ' · ',
