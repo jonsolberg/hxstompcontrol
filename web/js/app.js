@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.3.2';
+  var VERSION = '0.3.3';
   var PF = window.HXPlatform, HLX = window.HLX, CC = window.HXMidiMap.CC;
 
   // ------------------------------------------------------------------ settings (kept in the browser)
@@ -671,14 +671,72 @@
   }
   function changed() { S.dirty = true; var b = $('dirtyMark'); if (b) b.style.display = ''; }
 
+
+  // ---------------------------------------------------------------- dragging blocks around (mouse, or hold then drag on a touch screen)
+  function dragChip(el, onDrop) {
+    var st = null, ghost = null, over = null;
+    function cleanup() {
+      if (st && st.timer) clearTimeout(st.timer);
+      window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onCancel); window.removeEventListener('touchmove', noScroll, { passive: false });
+      if (ghost) ghost.remove();
+      if (over) over.classList.remove('dropover');
+      el.classList.remove('dragging');
+      ghost = over = null; st = null;
+    }
+    function place(x, y) {
+      ghost.style.left = (x - ghost.offsetWidth / 2) + 'px'; ghost.style.top = (y - ghost.offsetHeight / 2) + 'px';
+      var t = document.elementFromPoint(x, y); t = t && t.closest('[data-drop]');
+      if (t === el) t = null;
+      if (t !== over) { if (over) over.classList.remove('dropover'); over = t; if (over) over.classList.add('dropover'); }
+    }
+    function begin() {
+      st.on = true;
+      ghost = el.cloneNode(true); ghost.classList.add('ghost'); ghost.classList.remove('sel');
+      ghost.style.width = el.offsetWidth + 'px';
+      document.body.appendChild(ghost);
+      el.classList.add('dragging');
+      if (st.touch && navigator.vibrate) try { navigator.vibrate(15); } catch (e) { }
+      place(st.x, st.y);
+    }
+    function noScroll(e) { if (st && st.on) e.preventDefault(); }
+    function onMove(e) {
+      if (!st || e.pointerId !== st.id) return;
+      if (!st.on) {
+        var far = Math.abs(e.clientX - st.x) + Math.abs(e.clientY - st.y) > 8;
+        if (!far) return;
+        if (st.touch) { cleanup(); return; } // moving before the hold is a scroll
+        begin();
+      }
+      st.x = e.clientX; st.y = e.clientY; place(e.clientX, e.clientY);
+    }
+    function onUp(e) {
+      if (!st || e.pointerId !== st.id) return;
+      var target = st.on ? over : null, dragged = st.on;
+      cleanup();
+      if (dragged) { el.__dragged = true; setTimeout(function () { el.__dragged = false; }, 300); }
+      if (target) onDrop(target);
+    }
+    function onCancel() { cleanup(); }
+    el.addEventListener('pointerdown', function (e) {
+      if (e.button > 0 || st) return;
+      st = { x: e.clientX, y: e.clientY, id: e.pointerId, on: false, touch: e.pointerType !== 'mouse' };
+      window.addEventListener('pointermove', onMove); window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointercancel', onCancel); window.addEventListener('touchmove', noScroll, { passive: false });
+      if (st.touch) st.timer = setTimeout(function () { if (st && !st.on) begin(); }, 300);
+    });
+    el.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    return el;
+  }
+
   // ---------------------------------------------------------------- Live editing (on the pedal)
   var LV = window.HXLive;
-  var L = S.live = { conn: false, busy: false, info: null, p: null, sel: null, picker: null, dirty: false, catLoaded: false };
+  var L = S.live = { conn: false, busy: false, info: null, p: null, sel: null, picker: null, dirty: false, catLoaded: false, undo: [] };
   function liveAvailable() { return !!LV && LV.Link.available(); }
   function lvSlots() { return L.p && L.p.dsps && L.p.dsps[0] ? L.p.dsps[0].slots : []; }
   function lvSlot(n) { return lvSlots().filter(function (x) { return x.slot === n; })[0] || null; }
   function lvIsBlock(x) { return x && (x.kind === 6 || x.kind === 7); }
-  function lvTake(r) { if (r && r.preset) { L.p = r.preset; L.info = r.info || L.info; if (L.sel != null && !lvSlot(L.sel)) L.sel = null; } }
+  function lvTake(r) { if (r && r.preset) { if (L.info && r.info && r.info.index !== L.info.index) L.undo = []; L.p = r.preset; L.info = r.info || L.info; if (L.sel != null && !lvSlot(L.sel)) L.sel = null; } }
   function lvRefresh() { if (S.page === 'editor') render(); renderStatus(); }
 
   async function liveConnect() {
@@ -752,26 +810,29 @@
       return;
     }
     var info = L.info || {};
-    add(page, h('div', { class: 'card' },
+    add(page, h('div', { class: 'card lvhead' },
       h('div', { class: 'row' },
         h('span', { class: 'pill' }, info.index != null ? label(info.index) : '—'),
-        h('b', { style: 'font-size:17px' }, info.name || 'Preset'),
-        L.dirty ? h('span', { class: 'pill' }, 'changed') : null,
-        h('span', { class: 'grow' }),
+        h('b', { class: 'grow', style: 'font-size:17px' }, info.name || 'Preset'),
+        L.dirty ? h('span', { class: 'pill dirty' }, 'changed') : null,
         L.busy ? h('span', { class: 'muted small' }, 'working…') : null),
       h('div', { class: 'row', style: 'margin-top:10px' },
         h('button', { class: 'primary', onclick: liveSave }, 'Save'),
         h('button', { onclick: liveSaveAs }, 'Save to…'),
         h('button', { onclick: liveRename }, 'Rename'),
-        h('button', { onclick: function () { setPage('presets'); } }, 'Presets'),
-        h('button', { onclick: function () { lv('read', {}, { busy: true, dirty: false }); } }, 'Reload'),
-        h('button', { onclick: liveDisconnect }, 'Disconnect'))));
+        h('button', { disabled: !L.undo.length, title: 'Undo the last on/off or value change', onclick: lvUndo }, '↶ Undo'),
+        h('span', { class: 'grow' }),
+        h('button', { class: 'small', title: 'Read the preset from the pedal again', onclick: function () { lv('read', {}, { busy: true, dirty: false }); } }, '⟳'),
+        h('button', { class: 'small', onclick: liveDisconnect }, 'Disconnect'))));
+
+    var left = h('div'), right = h('div');
+    add(page, h('div', { class: 'lvgrid' }, left, right));
 
     // snapshots
     var names = (L.p && L.p.snapshots) || [];
-    add(page, h('div', { class: 'card' }, h('div', { class: 'row' }, h('b', null, 'Snapshot'),
+    add(left, h('div', { class: 'card lvsnap' }, h('div', { class: 'row' }, h('b', null, 'Snapshot'),
       h('div', { class: 'seg' }, names.map(function (n, i) {
-        return h('button', { class: L.p.snapshot === i ? 'on' : '', onclick: function () { lv('snapshot', { index: i }, { render: true, dirty: false }); } }, n || ('Snapshot ' + (i + 1)));
+        return h('button', { class: L.p.snapshot === i ? 'on' : '', onclick: function () { L.undo = []; lv('snapshot', { index: i }, { render: true, dirty: false }); } }, n || ('Snapshot ' + (i + 1)));
       })),
       h('button', { class: 'small', title: 'Rename this snapshot', onclick: function () {
         var i = L.p.snapshot || 0, v = prompt('Name for snapshot ' + (i + 1), names[i] || '');
@@ -788,125 +849,228 @@
       pos.forEach(function (x, j) { if (j) pr.appendChild(h('div', { class: 'wire' })); pr.appendChild(lvChip(x)); });
       chain.appendChild(pr);
     });
-    add(page, h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'Signal chain'), chain,
-      h('p', { class: 'muted small', style: 'margin:6px 0 0' }, 'Tap a block to edit it, or an empty place to add one.')));
+    var used = slots.filter(lvIsBlock).length;
+    add(left, h('div', { class: 'card lvchain' }, h('div', { class: 'row' }, h('h3', { style: 'margin:0', class: 'grow' }, 'Signal chain'),
+      h('span', { class: 'muted small' }, used + ' block' + (used === 1 ? '' : 's'))), chain,
+      h('p', { class: 'muted small', style: 'margin:6px 0 0' }, 'Tap a block to edit it, ⏻ to turn it on or off, + to add one. Hold a block and drag it to an empty place to move it, or onto another block to swap them.')));
+    add(left, lvSwitchesCard());
 
     var sel = L.sel != null ? lvSlot(L.sel) : null;
-    if (L.picker) add(page, pickerCard());
-    else if (sel && lvIsBlock(sel)) add(page, lvBlockCard(sel));
-    else if (sel && sel.kind === 8) add(page, h('div', { class: 'card', id: 'blockCard' }, h('h3', { style: 'margin-top:0' }, 'Empty place'),
-      h('button', { class: 'primary', onclick: function () { openPicker('add', sel.slot); } }, 'Add a block here…')));
+    if (L.picker) add(right, pickerCard());
+    else if (sel && lvIsBlock(sel)) add(right, lvBlockCard(sel));
+    else if (window.innerWidth >= 980) add(right, h('div', { class: 'card muted lvhint' }, 'Pick a block in the chain to see its settings here.'));
     add(page, catalogCard());
   }
 
+  /** Which blocks each footswitch turns on and off. */
+  function lvSwitchesCard() {
+    var rows = [];
+    for (var n = 1; n <= 5; n++) {
+      var on = lvSlots().filter(function (x) { return lvIsBlock(x) && x.fs === n; });
+      if (!on.length && n > 3) continue;
+      rows.push(h('div', { class: 'lvfsrow' }, h('span', { class: 'fsn', style: 'border-color:' + (CFG.fs[n - 1] || {}).color }, 'FS' + n),
+        on.length ? on.map(function (x) {
+          var m = LV.Catalog.model(x.model);
+          return h('button', { class: 'small' + (x.on === false ? ' offbtn' : ''), style: 'border-color:' + m.color, onclick: function () { L.sel = x.slot; L.picker = null; render(); } }, x.label || m.name);
+        }) : h('span', { class: 'muted small' }, 'nothing')));
+    }
+    return h('div', { class: 'card lvfs' }, h('h3', { style: 'margin-top:0' }, 'Footswitches'), rows,
+      h('p', { class: 'muted small', style: 'margin:6px 0 0' }, 'Set a block\'s footswitch in its settings.'));
+  }
+
   function lvChip(x) {
-    if (x.kind === 8) return h('div', { class: 'blk empty' + (L.sel === x.slot ? ' sel' : ''), onclick: function () { L.sel = x.slot; L.picker = null; render(); } },
-      h('div', { class: 'bt' }, ''), h('div', { class: 'bn' }, '+'));
+    if (x.kind === 8) return h('div', { class: 'blk empty' + (L.picker && L.picker.slot === x.slot ? ' sel' : ''), 'data-drop': x.slot, title: 'Add a block here',
+      onclick: function () { L.sel = x.slot; openPicker('add', x.slot); } }, h('div', { class: 'bn' }, '+'));
     var m = LV.Catalog.model(x.model);
-    return h('div', { class: 'blk' + (x.on === false ? ' off' : '') + (L.sel === x.slot ? ' sel' : ''), style: '--bc:' + m.color, title: m.sym || '',
-      onclick: function () { L.sel = x.slot; L.picker = null; render(); setTimeout(function () { var c = $('blockCard'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }, 50); } },
+    var power = h('button', { class: 'pwr' + (x.on === false ? '' : ' lit'), title: x.on === false ? 'Turn on' : 'Turn off',
+      onpointerdown: function (e) { e.stopPropagation(); },
+      onclick: function (e) { e.stopPropagation(); lvBypass(x, x.on === false); } }, '⏻');
+    var el = h('div', { class: 'blk' + (x.on === false ? ' off' : '') + (L.sel === x.slot ? ' sel' : ''), style: '--bc:' + m.color, title: m.sym || '', 'data-drop': x.slot,
+      onclick: function () { if (el.__dragged) return; L.sel = x.slot; L.picker = null; render(); lvShowCard(); } },
+      power,
       h('div', { class: 'bt' }, (x.fs ? 'FS' + x.fs + ' · ' : '') + (x.kind === 7 ? 'Looper' : m.catName || '')),
       h('div', { class: 'bn' }, x.label || m.name));
+    return dragChip(el, function (t) { lvDrop(x.slot, +t.dataset.drop); });
+  }
+  function lvShowCard() {
+    if (window.innerWidth >= 980) return;
+    setTimeout(function () { var c = $('blockCard') || $('pickerCard'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 50);
+  }
+  /** Dropped on an empty place: move there. On another block: the two swap places (through a free place). */
+  async function lvDrop(src, dst) {
+    var d = lvSlot(dst); if (!d || src === dst) return;
+    L.undo = [];
+    if (L.sel === src) L.sel = dst;
+    if (d.kind === 8) { await lv('move', { src: src, dst: dst }, { busy: true }); return; }
+    var free = lvSlots().filter(function (s) { return s.kind === 8; })[0];
+    if (!free) { toast('There\'s no free place to swap through. Remove a block first.', 'err'); return; }
+    var via = free.slot;
+    L.busy = true; lvRefresh();
+    try {
+      if (!await lv('move', { src: src, dst: via })) return;
+      if (!await lv('move', { src: dst, dst: src })) return;
+      await lv('move', { src: via, dst: dst });
+    } finally { L.busy = false; lvRefresh(); }
+  }
+
+  // undo for on/off and values (the pedal itself keeps no history)
+  function lvRemember(entry) {
+    var last = L.undo[L.undo.length - 1];
+    if (last && last.key === entry.key && Date.now() - last.t < 1500) { last.t = Date.now(); return; } // one drag = one step
+    entry.t = Date.now(); L.undo.push(entry);
+    if (L.undo.length > 50) L.undo.shift();
+  }
+  function lvBypass(x, on) {
+    lvRemember({ key: 'b' + x.slot, op: 'bypass', args: { slot: x.slot, on: x.on !== false } });
+    x.on = on; lv('bypass', { slot: x.slot, on: on }, { render: true });
+  }
+  async function lvUndo() {
+    var u = L.undo.pop(); if (!u) return;
+    var x = lvSlot(u.args.slot);
+    if (u.op === 'bypass' && x) x.on = u.args.on;
+    if (u.op === 'param' && x) { var arr = u.args.paired ? x.pparams : x.params; arr[u.args.extra ? arr.length - 1 : u.args.index] = u.args.value; }
+    render();
+    await lv(u.op, u.args);
   }
 
   function lvBlockCard(x) {
     var m = LV.Catalog.model(x.model);
-    var card = h('div', { class: 'card', id: 'blockCard' });
+    var card = h('div', { class: 'card', id: 'blockCard', style: '--bc:' + m.color });
     var fsSel = h('select', { onchange: async function () {
       var to = +this.value;
+      L.undo = [];
       if (x.fs) { if (!await lv('assign', { slot: x.slot, fs: x.fs, on: false })) return render(); }
       if (to) await lv('assign', { slot: x.slot, fs: to, on: true });
       render();
     } }, [0, 1, 2, 3, 4, 5].map(function (n) { return h('option', { value: n, selected: (x.fs || 0) === n }, n ? 'FS' + n + (n > 3 ? ' (external)' : '') : 'No footswitch'); }));
-    add(card, h('div', { class: 'row' },
-      h('h3', { style: 'margin:0', class: 'grow' }, m.name, ' ', m.catName ? h('span', { class: 'pill' }, m.catName) : null),
-      h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: x.on !== false, onchange: function () {
-        var on = this.checked; x.on = on; lv('bypass', { slot: x.slot, on: on }, { render: true });
-      } }), 'On')));
-    add(card, h('div', { class: 'row', style: 'margin:8px 0' },
-      h('span', { class: 'muted small' }, 'Bypass on'), fsSel,
+    add(card, h('div', { class: 'row blkhead' },
+      h('div', { class: 'grow' }, h('div', { class: 'cat' }, (m.catName || 'Block') + (m.variant ? ' · ' + m.variant : '')), h('h3', { style: 'margin:0' }, m.name)),
+      h('button', { class: 'pwr big' + (x.on === false ? '' : ' lit'), title: x.on === false ? 'Turn on' : 'Turn off', onclick: function () { lvBypass(x, x.on === false); } }, '⏻'),
+      h('button', { class: 'small', title: 'Close', onclick: function () { L.sel = null; render(); } }, '✕')));
+    add(card, h('div', { class: 'row', style: 'margin:10px 0 4px' },
+      h('label', { class: 'row muted small' }, 'Footswitch', fsSel),
       h('span', { class: 'grow' }),
       x.kind === 6 ? h('button', { onclick: function () { openPicker('swap', x.slot); } }, 'Change model…') : null,
-      lvMoveSelect(x),
-      h('button', { onclick: function () { if (confirm('Remove ' + m.name + ' from the preset?')) { L.sel = null; lv('delete', { slot: x.slot }, { busy: true }); } } }, 'Remove')));
-    if (!LV.Catalog.data) add(card, h('p', { class: 'muted small' }, 'Import the model names from HX Edit (below) to see what each value is.'));
+      h('button', { onclick: function () { if (confirm('Remove ' + m.name + ' from the preset?')) { L.sel = null; L.undo = []; lv('delete', { slot: x.slot }, { busy: true }); } } }, 'Remove')));
+    if (!LV.Catalog.data) add(card, h('p', { class: 'muted small' }, 'Import the model names from HX Edit (at the bottom of the page) to see what each value is.'));
     add(card, lvParams(x, LV.Catalog.describe(x.model, x.params), false));
     if (x.paired != null) {
       var pm = LV.Catalog.model(x.paired);
-      add(card, [h('h3', null, 'Cab: ', pm.name), lvParams(x, LV.Catalog.describe(x.paired, x.pparams || []), true)]);
+      add(card, [h('h3', { class: 'sub' }, 'Cab · ', pm.name), lvParams(x, LV.Catalog.describe(x.paired, x.pparams || []), true)]);
     }
     return card;
   }
 
-  function lvMoveSelect(x) {
-    var empties = lvSlots().filter(function (s) { return s.kind === 8; });
-    if (!empties.length) return null;
-    return h('select', { onchange: function () {
-      if (!this.value) return;
-      var to = +this.value; L.sel = to; lv('move', { src: x.slot, dst: to }, { busy: true });
-    } }, [h('option', { value: '' }, 'Move to…')].concat(empties.map(function (s) {
-      return h('option', { value: s.slot }, 'Path ' + (s.row ? 'B' : 'A') + ', place ' + (s.row ? s.index - (L.p.dsps[0].splitIndex || 10) : s.index));
-    })));
+  /** A value typed the way the pedal shows it, back to what the pedal stores. */
+  function lvParse(p, text) {
+    var v = parseFloat(String(text).replace(',', '.'));
+    if (isNaN(v)) return null;
+    var c = p.ctl;
+    if (c && c.r && c.r.length === 1 && c.r[0][2] === 1) {
+      var scale = c.s != null ? c.s : 1, offset = 0;
+      if (c.span && p.min != null && p.max != null && p.max !== p.min) { scale = (c.span[1] - c.span[0]) / (p.max - p.min); offset = c.span[0] - p.min * scale; }
+      v = (v - offset) / scale;
+    } else if (!c && p.t === 'f' && (p.min == null || p.min === 0) && (p.max == null || p.max === 1)) v = v / 10;
+    if (p.min != null) v = Math.max(p.min, v);
+    if (p.max != null) v = Math.min(p.max, v);
+    return p.t === 'i' ? Math.round(v) : v;
   }
 
   function lvParams(x, list, paired) {
-    var grid = h('div', { class: 'params' });
+    var grid = h('div', { class: 'lparams' });
     list.forEach(function (p) {
       if (!p.settable) return;
-      var id = 'lp-' + x.slot + '-' + (paired ? 1 : 0) + '-' + p.i, out = h('span', { class: 'muted small', style: 'min-width:54px;text-align:right' }, LV.display(p)), ctl;
-      function send(v) { var tv = [p.t, v]; (paired ? x.pparams : x.params)[p.i] = tv; p.v = v; out.textContent = LV.display(p); lvSendParam(x.slot, p.i, tv, paired, p.extra); }
+      var id = 'lp-' + x.slot + '-' + (paired ? 1 : 0) + '-' + p.i, ctl, set;
+      var out = h('button', { class: 'val', title: 'Type a value' });
+      function show() { out.textContent = LV.display(p); }
+      function send(v, quiet) {
+        lvRemember({ key: id, op: 'param', args: { slot: x.slot, index: p.i, value: [p.t, p.v], paired: !!paired, extra: !!p.extra } });
+        var tv = [p.t, v]; (paired ? x.pparams : x.params)[p.i] = tv; p.v = v; show();
+        if (!quiet && set) set(tv, true);
+        lvSendParam(x.slot, p.i, tv, paired, p.extra);
+      }
+      var row;
       if (p.t === 'b') {
-        ctl = h('input', { type: 'checkbox', id: id, checked: !!p.v, onchange: function () { send(this.checked); } });
-        ctl.__set = function (tv) { ctl.checked = !!tv[1]; p.v = tv[1]; out.textContent = LV.display(p); };
+        ctl = h('button', { class: 'tog' + (p.v ? ' on' : ''), id: id, onclick: function () { send(!p.v); } }, p.v ? 'On' : 'Off');
+        set = function (tv) { p.v = !!tv[1]; ctl.classList.toggle('on', p.v); ctl.textContent = p.v ? 'On' : 'Off'; };
+        ctl.__set = set;
+        row = h('div', { class: 'lparam' }, h('div', { class: 'top' }, h('span', { class: 'pn', title: p.sym }, p.name), ctl));
       } else if (p.ctl && p.ctl.l) {
         var base = p.min != null ? p.min : 0;
-        ctl = h('select', { id: id, onchange: function () { send(+this.value); } }, p.ctl.l.map(function (lab, k) { return h('option', { value: base + k, selected: Math.round(p.v) === base + k }, lab); }));
-        out.textContent = '';
-        ctl.__set = function (tv) { ctl.value = tv[1]; p.v = tv[1]; };
+        ctl = h('select', { id: id, onchange: function () { send(+this.value, true); } }, p.ctl.l.map(function (lab, k) { return h('option', { value: base + k, selected: Math.round(p.v) === base + k }, lab); }));
+        set = function (tv) { ctl.value = tv[1]; p.v = tv[1]; };
+        ctl.__set = set;
+        row = h('div', { class: 'lparam' }, h('div', { class: 'top' }, h('span', { class: 'pn', title: p.sym }, p.name), ctl));
       } else {
         var lo = p.min != null ? p.min : (p.t === 'f' ? 0 : Math.min(0, p.v)), hi = p.max != null ? p.max : (p.t === 'f' ? Math.max(1, p.v) : Math.max(10, p.v));
-        ctl = h('input', { type: 'range', id: id, min: lo, max: hi, step: p.t === 'f' ? (hi - lo) / 200 : 1, value: p.v, style: 'width:150px',
-          oninput: function () { send(p.t === 'f' ? +this.value : Math.round(+this.value)); } });
-        ctl.__set = function (tv) { ctl.value = tv[1]; p.v = tv[1]; out.textContent = LV.display(p); };
+        var step = p.t === 'f' ? (hi - lo) / 100 : 1;
+        ctl = h('input', { type: 'range', id: id, min: lo, max: hi, step: p.t === 'f' ? (hi - lo) / 1000 : 1, value: p.v,
+          oninput: function () { send(p.t === 'f' ? +this.value : Math.round(+this.value), true); } });
+        set = function (tv) { ctl.value = tv[1]; p.v = tv[1]; show(); };
+        ctl.__set = set;
+        function nudge(d) { var v = Math.min(hi, Math.max(lo, +(p.v + d * step).toFixed(6))); send(p.t === 'f' ? v : Math.round(v)); }
+        out.onclick = function () {
+          var t = prompt(p.name + ' (now ' + LV.display(p) + ')', LV.display(p).replace(/[^\d.,+-]/g, ''));
+          if (t == null) return; var v = lvParse(p, t);
+          if (v == null) { toast('Not a number', 'err'); return; }
+          send(v);
+        };
+        show();
+        row = h('div', { class: 'lparam' }, h('div', { class: 'top' }, h('span', { class: 'pn', title: p.sym }, p.name), out),
+          h('div', { class: 'ctl' }, h('button', { class: 'nud', onclick: function () { nudge(-1); } }, '−'), ctl, h('button', { class: 'nud', onclick: function () { nudge(1); } }, '+')));
       }
-      grid.appendChild(h('div', { class: 'param' }, h('span', { class: 'pn', title: p.sym }, p.name), h('span', { class: 'row', style: 'gap:6px;flex-wrap:nowrap' }, ctl, out)));
+      grid.appendChild(row);
     });
+    if (!grid.firstChild) grid.appendChild(h('p', { class: 'muted small' }, 'No settings.'));
     return grid;
   }
 
   // the model browser
+  var RECENT_KEY = PF.isDemo ? 'hx-recent-models-demo' : 'hx-recent-models';
+  function recentModels() { try { return JSON.parse(localStorage.getItem(RECENT_KEY) || '[]'); } catch (e) { return []; } }
   function openPicker(mode, slot) {
-    if (!LV.Catalog.data) { toast('Import the model names from HX Edit first (at the bottom of this page)', 'err'); return; }
+    if (!LV.Catalog.data) { toast('Import the model names from HX Edit first (at the bottom of this page)', 'err'); render(); return; }
     var x = lvSlot(slot), cur = x && lvIsBlock(x) ? LV.Catalog.model(x.model).cat : null;
     if (x && x.paired != null) cur = 100;
-    L.picker = { mode: mode, slot: slot, cat: cur || 3, q: '', stereo: false };
-    render();
-    setTimeout(function () { var c = $('pickerCard'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }, 50);
+    L.picker = { mode: mode, slot: slot, cat: cur || 3, q: '', stereo: false, current: x && lvIsBlock(x) ? x.model : null };
+    render(); lvShowCard();
   }
   function pickerCard() {
-    var pk = L.picker, list = h('div', { class: 'picklist' });
-    function fill() {
-      list.innerHTML = '';
-      var q = pk.q.trim().toLowerCase();
-      LV.Catalog.choices(pk.cat, pk.stereo).filter(function (c) { return !q || c.name.toLowerCase().indexOf(q) >= 0; }).forEach(function (c) {
-        list.appendChild(h('button', { class: 'pick', onclick: function () { choose(c); } }, c.name));
-      });
-      if (!list.firstChild) list.appendChild(h('p', { class: 'muted' }, 'Nothing here.'));
-    }
+    var pk = L.picker, list = h('div', { class: 'picklist' }), cats = h('div', { class: 'catchips' });
     async function choose(c) {
-      var slot = pk.slot; L.picker = null; L.sel = slot;
+      var slot = pk.slot; L.picker = null; L.sel = slot; L.undo = [];
+      var rec = recentModels().filter(function (r) { return r.index !== c.index; });
+      rec.unshift({ index: c.index, paired: c.paired, name: c.name, cat: pk.q ? null : pk.cat, dual: !!c.dual });
+      try { localStorage.setItem(RECENT_KEY, JSON.stringify(rec.slice(0, 8))); } catch (e) { }
       var args = { slot: slot, model: c.index, paired: c.paired };
       if (pk.mode === 'add') { var single = c.dual ? LV.Catalog.dualSingle(c.index) : -1; if (single >= 0) args.single = single; }
       await lv(pk.mode, args, { busy: true });
     }
+    function pickBtn(c) {
+      var m = LV.Catalog.model(c.index);
+      return h('button', { class: 'pick' + (pk.current === c.index ? ' cur' : ''), style: '--bc:' + m.color, onclick: function () { choose(c); } }, c.name);
+    }
+    function fill() {
+      list.innerHTML = ''; cats.innerHTML = '';
+      var q = pk.q.trim().toLowerCase();
+      LV.PICKER_ORDER.forEach(function (c) {
+        cats.appendChild(h('button', { class: 'small' + (!q && pk.cat === c ? ' on' : ''), style: '--bc:' + LV.CAT[c][1], onclick: function () { pk.cat = c; pk.q = ''; search.value = ''; fill(); } }, LV.CAT[c][0]));
+      });
+      var found = [];
+      if (q) LV.PICKER_ORDER.forEach(function (c) { LV.Catalog.choices(c, pk.stereo).forEach(function (m) { if (m.name.toLowerCase().indexOf(q) >= 0) found.push(m); }); });
+      else found = LV.Catalog.choices(pk.cat, pk.stereo);
+      found.forEach(function (c) { list.appendChild(pickBtn(c)); });
+      if (!list.firstChild) list.appendChild(h('p', { class: 'muted' }, 'Nothing here.'));
+    }
+    var search = h('input', { type: 'search', placeholder: 'Find any model…', class: 'grow', oninput: function () { pk.q = this.value; fill(); } });
+    var recent = recentModels();
     var card = h('div', { class: 'card', id: 'pickerCard' },
       h('div', { class: 'row' }, h('h3', { style: 'margin:0', class: 'grow' }, pk.mode === 'add' ? 'Add a block' : 'Change the model'),
-        h('button', { onclick: function () { L.picker = null; render(); } }, 'Cancel')),
-      h('div', { class: 'row', style: 'margin:10px 0' },
-        h('select', { onchange: function () { pk.cat = +this.value; fill(); } }, LV.PICKER_ORDER.map(function (c) { return h('option', { value: c, selected: pk.cat === c }, LV.CAT[c][0]); })),
-        h('input', { type: 'search', placeholder: 'Find…', class: 'grow', oninput: function () { pk.q = this.value; fill(); } }),
-        h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: pk.stereo, onchange: function () { pk.stereo = this.checked; fill(); } }), 'Stereo')),
-      list);
+        h('button', { class: 'small', onclick: function () { L.picker = null; render(); } }, '✕')),
+      recent.length ? h('div', { class: 'recent' }, h('span', { class: 'muted small' }, 'Recent'), recent.map(pickBtn)) : null,
+      h('div', { class: 'row', style: 'margin:10px 0 8px' }, search,
+        h('label', { class: 'row small' }, h('input', { type: 'checkbox', checked: pk.stereo, onchange: function () { pk.stereo = this.checked; fill(); } }), 'Stereo')),
+      cats, list);
     fill();
     return card;
   }
@@ -959,19 +1123,20 @@
       catch (e) { errToast(e); }
       this.value = '';
     } });
-    if (PF.isDemo) return h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'Model names'),
-      h('p', { class: 'muted small' }, 'The demo pedal has made-up models. With a real pedal, the names come from your own HX Edit.'));
+    if (PF.isDemo) return h('p', { class: 'muted small' }, 'The demo pedal has made-up models. With a real pedal, the names come from your own HX Edit.');
+    if (has) return h('div', { class: 'row muted small', style: 'margin:4px 2px 14px' }, input,
+      '✓ Model names from your HX Edit (' + C.data.syms.length + ' models)', h('span', { class: 'grow' }),
+      h('button', { class: 'small', onclick: function () { input.click(); } }, 'Import again…'),
+      h('button', { class: 'small', onclick: async function () { if (confirm('Forget the imported model names?')) { await C.clear(); render(); } } }, 'Forget'));
     return h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'Model names'),
-      has ? h('p', null, '✓ Imported from your HX Edit (' + C.data.syms.length + ' models).')
-        : h('p', null, 'The pedal sends models and settings as numbers. Their names come from your own copy of HX Edit, imported once — the app doesn\'t include any of Line 6\'s data.'),
-      has ? null : h('ol', { class: 'small' },
+      h('p', null, 'The pedal sends models and settings as numbers. Their names come from your own copy of HX Edit, imported once — the app doesn\'t include any of Line 6\'s data.'),
+      h('ol', { class: 'small' },
         h('li', null, 'On the computer with HX Edit, find its ', h('b', null, 'res'), ' folder (in HX Edit\'s installation folder, usually under Program Files › Line6 on Windows).'),
         h('li', null, 'Zip the whole folder, or at least Helix.sym, HelixModelDefs.bin, HelixControls.json and the .models files, and copy the zip to the phone.'),
         h('li', null, 'Tap Import and pick the zip.')),
-      h('div', { class: 'row' }, input,
-        h('button', { class: has ? '' : 'primary', onclick: function () { input.click(); } }, has ? 'Import again…' : 'Import…'),
-        has ? h('button', { onclick: async function () { if (confirm('Forget the imported model names?')) { await C.clear(); render(); } } }, 'Forget') : null));
+      h('div', { class: 'row' }, input, h('button', { class: 'primary', onclick: function () { input.click(); } }, 'Import…')));
   }
+
 
   // ---------------------------------------------------------------- Editor
   function pageEditor() {
@@ -1048,11 +1213,23 @@
     var b = x.b, io = x.kind === 'input' || x.kind === 'output';
     var off = b['@enabled'] === false;
     var title = io ? (x.kind === 'input' ? 'Input ' : 'Output ') + x.key.slice(-1) : x.info.cat;
-    return h('div', { class: 'blk' + (io ? ' io' : '') + (off ? ' off' : '') + (S.block === x.key && S.blockDsp === dsp ? ' sel' : ''),
-      style: io ? '' : '--bc:' + x.info.color, title: b['@model'],
-      onclick: function () { S.block = x.key; S.blockDsp = dsp; render(); setTimeout(function () { var c = $('blockCard'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }, 50); } },
+    var el = h('div', { class: 'blk' + (io ? ' io' : '') + (off ? ' off' : '') + (S.block === x.key && S.blockDsp === dsp ? ' sel' : ''),
+      style: io ? '' : '--bc:' + x.info.color, title: b['@model'], 'data-drop': x.kind === 'block' ? dsp + '/' + x.key : null,
+      onclick: function () { if (el.__dragged) return; S.block = x.key; S.blockDsp = dsp; render(); setTimeout(function () { var c = $('blockCard'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }, 50); } },
+      x.kind === 'block' && '@enabled' in b ? h('button', { class: 'pwr' + (off ? '' : ' lit'), title: off ? 'Turn on' : 'Turn off',
+        onpointerdown: function (e) { e.stopPropagation(); },
+        onclick: function (e) { e.stopPropagation(); b['@enabled'] = off; changed(); render(); } }, '⏻') : null,
       h('div', { class: 'bt' }, x.kind === 'split' ? 'Split' : x.kind === 'join' ? 'Merge' : title),
       h('div', { class: 'bn' }, io ? '' : x.info.name));
+    if (x.kind !== 'block') return el;
+    // drop on another block: the two swap places (path and position); snapshots and controllers follow, they go by block
+    return dragChip(el, function (t) {
+      var to = t.dataset.drop.split('/'), tone = S.doc.preset.tone;
+      if (to[0] !== dsp) { toast('Blocks can only be swapped within the same DSP', 'err'); return; }
+      var a = tone[dsp][x.key], c = tone[to[0]][to[1]];
+      ['@path', '@position'].forEach(function (k) { var v = a[k]; a[k] = c[k]; c[k] = v; });
+      changed(); render();
+    });
   }
   function blockCard(p, dsp, key) {
     var b = p.tone[dsp] && p.tone[dsp][key];
