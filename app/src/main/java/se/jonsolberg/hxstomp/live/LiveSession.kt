@@ -213,6 +213,8 @@ class LiveSession(
 
     fun swapModel(slot: Int, model: Int, paired: Int) = sendEdit(Edits.swapModel(bumpTxn(), slot, model, paired), "the model change")
 
+    fun setIo(slot: Int, input: Int?, output: Int?) = sendEdit(Edits.setIo(bumpTxn(), slot, input, output), "the routing")
+
     fun moveBlock(src: Int, dst: Int) = sendEdit(Edits.moveBlock(bumpTxn(), src, dst), "the move")
 
     fun addBlock(slot: Int, model: Int, paired: Int, single: Int? = null) {

@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.3.5';
+  var VERSION = '0.3.6';
   var PF = window.HXPlatform, HLX = window.HLX, CC = window.HXMidiMap.CC;
 
   // ------------------------------------------------------------------ settings (kept in the browser)
@@ -73,6 +73,29 @@
     var life = kind === 'err' ? 7000 : 3000;
     setTimeout(function () { t.classList.add('out'); }, life);
     setTimeout(function () { t.remove(); }, life + 500);
+  }
+  /**
+   * A dialog in the app's own look (the browser's prompt/confirm boxes ignore the theme).
+   * ask(text) → true/false; ask(text, { input: 'default' }) → the text or null.
+   */
+  function ask(text, o) {
+    o = o || {};
+    return new Promise(function (resolve) {
+      var inp = o.input != null ? h('input', { type: 'text', value: o.input, maxlength: o.max || 64, class: 'dlgin', placeholder: o.placeholder || '' }) : null;
+      function done(v) { wrap.remove(); document.removeEventListener('keydown', key, true); resolve(v); }
+      function okv() { return inp ? inp.value : true; }
+      function key(e) { if (e.key === 'Escape') { e.preventDefault(); done(inp ? null : false); } else if (e.key === 'Enter' && inp) { e.preventDefault(); done(okv()); } }
+      var box = h('div', { class: 'dlg', role: 'dialog' },
+        o.title ? h('h3', null, o.title) : null,
+        h('p', null, text), inp,
+        h('div', { class: 'row dlgbtns' }, h('span', { class: 'grow' }),
+          h('button', { onclick: function () { done(inp ? null : false); } }, o.cancel || 'Cancel'),
+          h('button', { class: o.danger ? 'danger' : 'primary', onclick: function () { done(okv()); } }, o.ok || 'OK')));
+      var wrap = h('div', { class: 'dlgwrap', onclick: function (e) { if (e.target === wrap) done(inp ? null : false); } }, box);
+      document.body.appendChild(wrap);
+      document.addEventListener('keydown', key, true);
+      setTimeout(function () { if (inp) { inp.focus(); inp.select(); } else box.querySelector('button.primary,button.danger').focus(); }, 30);
+    });
   }
   function errToast(e) { console.error(e); toast(e && e.message ? e.message : String(e), 'err'); }
 
@@ -585,7 +608,7 @@
         PF.Pedal.available() ? h('button', { class: 'primary', onclick: readNames }, 'Read names from pedal') : null,
         h('button', { onclick: function () { openFile('names'); } }, 'Names from setlist (.hls)…'),
         h('button', { onclick: exportNames }, 'Export list'),
-        h('button', { onclick: function () { if (confirm('Forget all preset names and what the setlist said about them?')) { CFG.names = null; saveSettings(); SETINFO = {}; try { localStorage.removeItem(INFO_KEY); } catch (e) { } drawBanks(); } } }, 'Clear names')));
+        h('button', { onclick: async function () { if (await ask('Forget all preset names and what the setlist said about them?', { ok: 'Forget', danger: true })) { CFG.names = null; saveSettings(); SETINFO = {}; try { localStorage.removeItem(INFO_KEY); } catch (e) { } drawBanks(); } } }, 'Clear names')));
     add(page, src);
     var banks = h('div', { class: 'banks', id: 'banks' });
     add(page, banks);
@@ -619,8 +642,8 @@
     document.querySelectorAll('.pr').forEach(function (r) { r.classList.toggle('cur', +r.dataset.slot === S.preset); });
     renderStatus();
   }
-  function rename(s) {
-    var v = prompt('Name for preset ' + label(s), nameOf(s));
+  async function rename(s) {
+    var v = await ask('Name for preset ' + label(s), { input: nameOf(s), max: 16, ok: 'Rename' });
     if (v === null) return;
     names()[s] = v.slice(0, 16); saveSettings(); drawBanks(); refreshDirect();
   }
@@ -852,8 +875,8 @@
       drag = null;
     }
     svg.addEventListener('pointerup', end); svg.addEventListener('pointercancel', end);
-    out.onclick = function () {
-      var t = prompt(o.name + ' (now ' + o.fmt(v) + ')', o.fmt(v).replace(/[^\d.,+-]/g, ''));
+    out.onclick = async function () {
+      var t = await ask(o.name + ' (now ' + o.fmt(v) + ')', { input: o.fmt(v).replace(/[^\d.,+-]/g, ''), ok: 'Set' });
       if (t == null) return; var x = o.parse(t);
       if (x == null || isNaN(x)) { toast('Not a number', 'err'); return; }
       set(x, true);
@@ -915,8 +938,8 @@
     var more = h('button', { class: 'icon', title: 'More', onclick: function () {
       popMenu(more, [['Save to another preset…', liveSaveAs], ['Rename on the pedal…', liveRename],
         ['Rename this snapshot…', function () {
-          var i = L.p.snapshot || 0, v = prompt('Name for snapshot ' + (i + 1), names[i] || '');
-          if (v != null) lv('renameSnapshot', { index: i, name: v.slice(0, 16) }, { render: true });
+          var i = L.p.snapshot || 0;
+          ask('Name for snapshot ' + (i + 1), { input: names[i] || '', max: 16, ok: 'Rename' }).then(function (v) { if (v != null) lv('renameSnapshot', { index: i, name: v.slice(0, 16) }, { render: true }); });
         }],
         ['Read from the pedal again', function () { lv('read', {}, { busy: true, dirty: false }); }],
         ['Disconnect', liveDisconnect]]);
@@ -935,11 +958,19 @@
 
     // the chain, as tiles, and the footswitches under it
     var slots = lvSlots(), dsp = L.p.dsps[0], chain = h('div', { class: 'chaintiles' });
-    [0, 1].forEach(function (row) {
-      var pos = slots.filter(function (x) { return x.row === row && (x.kind === 6 || x.kind === 7 || x.kind === 8); });
-      if (row === 1 && !dsp.split && !pos.some(lvIsBlock)) return;
-      chain.appendChild(h('div', { class: 'trow' }, h('span', { class: 'tl' }, row ? 'B' : 'A'), pos.map(lvTile)));
-    });
+    var node = function (k) { return slots.filter(function (x) { return x.kind === k; })[0]; };
+    var posOf = function (row) { return slots.filter(function (x) { return x.row === row && (x.kind === 6 || x.kind === 7 || x.kind === 8); }); };
+    var split = dsp.split || posOf(1).some(lvIsBlock);
+    chain.appendChild(h('div', { class: 'trow' }, h('span', { class: 'tl' }, 'A'),
+      node(0) ? lvNodeTile(node(0), 'IN') : null, posOf(0).map(lvTile), node(1) ? lvNodeTile(node(1), 'OUT') : null));
+    if (split || L.showB) {
+      chain.appendChild(h('div', { class: 'trow rowb' + (split ? '' : ' pending') }, h('span', { class: 'tl' }, 'B'),
+        split && node(2) ? lvNodeTile(node(2), '⑂') : h('span', { class: 'tile io ghostnode' }, '⑂'),
+        posOf(1).map(lvTile),
+        split && node(3) ? lvNodeTile(node(3), '⑃') : h('span', { class: 'tile io ghostnode' }, '⑃')));
+      if (!split) chain.appendChild(h('p', { class: 'muted small', style: 'margin:0 0 0 18px' }, 'Drag a block onto path B, or tap + there, to split the signal into two parallel paths.'));
+    } else chain.appendChild(h('div', { class: 'row', style: 'margin-left:18px' },
+      h('button', { class: 'small', onclick: function () { L.showB = true; render(); } }, '⑂ Parallel path B…')));
     var fs = h('div', { class: 'fsstrip' });
     for (var n = 1; n <= 5; n++) {
       var on = slots.filter(function (x) { return lvIsBlock(x) && x.fs === n; });
@@ -955,9 +986,114 @@
     // the selected block, like HX Edit's inspector
     var sel = L.sel != null ? lvSlot(L.sel) : null;
     if (sel && lvIsBlock(sel)) add(page, lvInspector(sel));
+    else if (sel && sel.kind >= 0 && sel.kind <= 3) add(page, lvNodeInspector(sel));
     else add(page, h('p', { class: 'muted small lvhint' }, 'Tap a block to edit it · double-tap to turn it on or off · + adds a block · hold and drag to move or swap'));
     if (L.picker) add(page, pickerSheet());
     add(page, catalogCard());
+  }
+
+  /** Input, output, split and merge: small grey tiles that open their own settings. */
+  function lvNodeTile(x, text) {
+    var names = { 0: 'Input', 1: 'Output', 2: 'Split', 3: 'Merge (mixer)' };
+    return h('button', { class: 'tile io node' + (L.sel === x.slot ? ' sel' : ''), title: names[x.kind],
+      onclick: function () { L.sel = x.slot; L.picker = null; render(); } }, text);
+  }
+
+  // The structural nodes' values, with names and ranges for when no HX Edit data is imported.
+  function fmtPan(v) { var d = Math.round((v - 0.5) * 200); return d === 0 ? 'Center' : (d < 0 ? 'L' + (-d) : 'R' + d); }
+  function fmtDb(v) { return (v > 0 ? '+' : '') + v.toFixed(1) + ' dB'; }
+  function fmtPct(v) { return Math.round(v * 100) + '%'; }
+  var NODE_PARAMS = {
+    0: [['Noise Gate', null, null], ['Threshold', -96, 0, fmtDb], ['Decay', 0, 1, function (v) { return (v * 1000).toFixed(0) + ' ms'; }]],
+    1: [['Pan', 0, 1, fmtPan], ['Level', -60, 12, fmtDb]],
+    3: [['A Level', -60, 12, fmtDb], ['A Pan', 0, 1, fmtPan], ['B Level', -60, 12, fmtDb], ['B Pan', 0, 1, fmtPan], ['B Polarity', null, null], ['Level', -60, 12, fmtDb]]
+  };
+  var SPLIT_PARAMS = {
+    Y: [['Balance A', 0, 1, fmtPan], ['Balance B', 0, 1, fmtPan], ['Bypass', null, null]],
+    AB: [['Route To', 0, 1, function (v) { return v < 0.02 ? 'A' : v > 0.98 ? 'B' : 'A' + Math.round((1 - v) * 100) + '/B' + Math.round(v * 100); }], ['Bypass', null, null]]
+  };
+  function nodeSymbol(x) {
+    if (x.kind === 0) return 'HelixStomp_AppDSPFlowInput';
+    if (x.kind === 1) return 'HelixStomp_AppDSPFlowOutput';
+    return null;
+  }
+  /** The split types the imported data knows (or the two known ones). */
+  function splitTypes() {
+    var d = LV.Catalog.data, out = [];
+    if (d) d.syms.forEach(function (e, i) {
+      if (/^HD2_AppDSPFlowSplit/.test(e[0])) { var n = d.names[e[0]]; out.push({ index: i, name: n && n[0] ? n[0] : e[0].replace('HD2_AppDSPFlowSplit', 'Split ') }); }
+    });
+    if (!out.length) out = [{ index: 257, name: 'Split Y' }, { index: 256, name: 'Split A/B' }];
+    return out;
+  }
+  function nodeParamList(x) {
+    var d = LV.Catalog.data, idx = x.model != null ? x.model : (nodeSymbol(x) ? LV.Catalog.indexOf(nodeSymbol(x)) : -1);
+    var named = d && idx >= 0 && d.syms[idx] && d.syms[idx][1].length >= (x.params || []).length;
+    if (named) return LV.Catalog.describe(idx, x.params);
+    var tpl = x.kind === 2 ? ((x.params || []).length === 2 ? SPLIT_PARAMS.AB : SPLIT_PARAMS.Y) : NODE_PARAMS[x.kind] || [];
+    return (x.params || []).map(function (tv, i) {
+      var t = tpl[i] || ['Value ' + (i + 1), null, null];
+      return { i: i, sym: t[0], name: t[0], t: tv[0], v: tv[1], min: t[1], max: t[2], fmt: t[3], settable: true, extra: false };
+    });
+  }
+  function lvNodeInspector(x) {
+    var title = { 0: 'Input', 1: 'Output', 2: 'Split', 3: 'Merge (mixer)' }[x.kind];
+    var card = h('div', { class: 'card insp', id: 'blockCard', style: '--bc:#8b8f98' });
+    add(card, h('div', { class: 'row nowrap ihead' },
+      h('div', { class: 'model grow' }, h('span', { class: 'cat' }, x.kind <= 1 ? 'Path A' : 'Paths A and B'), h('span', { class: 'mn' }, title)),
+      h('button', { class: 'icon', title: 'Close', onclick: function () { L.sel = null; render(); } }, '✕')));
+    if (x.kind === 0) {
+      var srcs = [[1, 'Main L/R'], [4, 'Return L/R'], [6, 'USB 5/6']];
+      add(card, h('div', { class: 'row', style: 'margin-top:8px' }, h('span', { class: 'muted small' }, 'Source'),
+        h('div', { class: 'seg' }, srcs.map(function (sv) {
+          return h('button', { class: x.source === sv[0] ? 'on' : '', onclick: function () { L.undo = []; lv('io', { slot: x.slot, input: sv[0] }, { busy: true }); } }, sv[1]);
+        }))));
+    }
+    if (x.kind === 2) {
+      var types = splitTypes();
+      add(card, h('div', { class: 'row', style: 'margin-top:8px' }, h('span', { class: 'muted small' }, 'Type'),
+        h('div', { class: 'seg' }, types.map(function (t) {
+          return h('button', { class: x.model === t.index ? 'on' : '', onclick: function () { if (x.model !== t.index) { L.undo = []; lv('swap', { slot: x.slot, model: t.index, paired: -1 }, { busy: true }); } } }, t.name.replace(/^Split /, ''));
+        }))));
+    }
+    add(card, lvKnobs(x, nodeParamList(x), false));
+    if (x.kind === 2 || x.kind === 3) add(card, h('div', { class: 'row', style: 'margin-top:10px' },
+      h('span', { class: 'muted small grow' }, x.kind === 2 ? 'Y sends the signal to both paths; A/B sends it to one or the other.' : 'Sets how loud each path is and where it sits in the stereo field.'),
+      h('button', { class: 'small', onclick: lvUnsplit }, 'Back to one path')));
+    return card;
+  }
+  /** Moves every block on path B back onto path A. */
+  async function lvUnsplit() {
+    var b = lvSlots().filter(function (x) { return x.row === 1 && lvIsBlock(x); });
+    var free = lvSlots().filter(function (x) { return x.row === 0 && x.kind === 8; });
+    if (b.length > free.length) { toast('Path A has room for ' + free.length + ' more block' + (free.length === 1 ? '' : 's') + '. Remove some first.', 'err'); return; }
+    if (!b.length) { L.showB = false; render(); return; }
+    L.busy = true; L.undo = []; L.sel = null; lvRefresh();
+    try { for (var i = 0; i < b.length; i++) if (!await lv('move', { src: b[i].slot, dst: free[i].slot })) break; }
+    finally { L.busy = false; L.showB = false; lvRefresh(); }
+  }
+  /** Moves a block to the first free place on the other path. */
+  async function lvToPath(x, row) {
+    var free = lvSlots().filter(function (s) { return s.row === row && s.kind === 8; })[0];
+    if (!free) { toast('Path ' + (row ? 'B' : 'A') + ' is full', 'err'); return; }
+    L.undo = []; L.sel = free.slot;
+    await lv('move', { src: x.slot, dst: free.slot }, { busy: true });
+  }
+  /** Changes a block's model and keeps the settings the old and new model share. */
+  async function lvSwapKeep(slot, model, paired, single) {
+    var x = lvSlot(slot), keep = {}, op = x && lvIsBlock(x) ? 'swap' : 'add';
+    if (op === 'swap') LV.Catalog.describe(x.model, x.params).forEach(function (p) { keep[p.sym] = [p.t, p.v]; });
+    var args = { slot: slot, model: model, paired: paired };
+    if (single != null && single >= 0) args.single = single;
+    if (!await lv(op, args, { busy: true })) return;
+    var y = lvSlot(slot); if (!y || op !== 'swap') return;
+    var sent = 0;
+    LV.Catalog.describe(y.model, y.params).forEach(function (p) {
+      var k = keep[p.sym];
+      if (!k || !p.settable || k[0] !== p.t || k[1] === p.v || p.extra) return;
+      y.params[p.i] = k; lvSendParam(slot, p.i, k, false, false); sent++;
+    });
+    if (sent) render();
   }
 
   var lastTileTap = { slot: -1, t: 0 };
@@ -1037,7 +1173,15 @@
       h('button', { class: 'model grow', title: 'Change the model', disabled: x.kind !== 6, onclick: function () { openPicker('swap', x.slot); } },
         h('span', { class: 'cat' }, (m.catName || 'Block') + (m.variant ? ' · ' + m.variant : '')), h('span', { class: 'mn' }, m.name, x.kind === 6 ? ' ▾' : '')),
       fsBtn,
-      h('button', { class: 'icon', title: 'Remove the block', onclick: function () { if (confirm('Remove ' + m.name + ' from the preset?')) { L.sel = null; L.undo = []; lv('delete', { slot: x.slot }, { busy: true }); } } }, '🗑')));
+      h('button', { class: 'icon', title: 'Remove the block', onclick: async function () { if (await ask('Remove ' + m.name + ' from the preset?', { ok: 'Remove', danger: true })) { L.sel = null; L.undo = []; lv('delete', { slot: x.slot }, { busy: true }); } } }, '🗑')));
+    var other = m.variant ? LV.Catalog.indexOf(m.base + (m.variant === 'Mono' ? 'Stereo' : 'Mono')) : -1;
+    add(card, h('div', { class: 'row', style: 'margin-top:8px;gap:12px' },
+      h('div', { class: 'seg small' }, ['A', 'B'].map(function (r, i) {
+        return h('button', { class: x.row === i ? 'on' : '', title: 'Path ' + r, onclick: function () { if (x.row !== i) lvToPath(x, i); } }, 'Path ' + r);
+      })),
+      other >= 0 ? h('div', { class: 'seg small' }, ['Mono', 'Stereo'].map(function (v) {
+        return h('button', { class: m.variant === v ? 'on' : '', onclick: function () { if (m.variant !== v) { L.undo = []; lvSwapKeep(x.slot, other, x.paired != null ? x.paired : -1); } } }, v);
+      })) : null));
     if (paired) add(card, h('div', { class: 'seg tabs2' },
       h('button', { class: showCab ? '' : 'on', onclick: function () { L.cabTab = false; render(); } }, m.name),
       h('button', { class: showCab ? 'on' : '', onclick: function () { L.cabTab = true; render(); } }, 'Cab: ' + pm.name)));
@@ -1074,7 +1218,7 @@
       else {
         var lo = p.min != null ? p.min : (p.t === 'f' ? 0 : Math.min(0, p.v)), hi = p.max != null ? p.max : (p.t === 'f' ? Math.max(1, p.v) : Math.max(10, p.v));
         cell = ctlKnob({ name: p.name, title: p.sym, value: p.v, min: lo, max: hi, int: p.t === 'i', def: p.def,
-          fmt: function (v) { return LV.display({ t: p.t, v: v, min: p.min, max: p.max, ctl: p.ctl }); },
+          fmt: p.fmt || function (v) { return LV.display({ t: p.t, v: v, min: p.min, max: p.max, ctl: p.ctl }); },
           parse: function (t) { return lvParse(p, t); }, onchange: send });
       }
       cell.id = id;
@@ -1101,9 +1245,7 @@
       var rec = recentModels().filter(function (r) { return r.index !== c.index; });
       rec.unshift({ index: c.index, paired: c.paired, name: c.name, dual: !!c.dual });
       try { localStorage.setItem(RECENT_KEY, JSON.stringify(rec.slice(0, 8))); } catch (e) { }
-      var args = { slot: slot, model: c.index, paired: c.paired };
-      if (pk.mode === 'add') { var single = c.dual ? LV.Catalog.dualSingle(c.index) : -1; if (single >= 0) args.single = single; }
-      await lv(pk.mode, args, { busy: true });
+      await lvSwapKeep(slot, c.index, c.paired, pk.mode === 'add' && c.dual ? LV.Catalog.dualSingle(c.index) : null);
     }
     function pickBtn(c) {
       var m = LV.Catalog.model(c.index);
@@ -1136,32 +1278,32 @@
   }
 
   // saving
-  function lvName(def) {
-    var v = prompt('Preset name (up to 16 characters)', def || '');
+  async function lvName(def, ok) {
+    var v = await ask('Preset name (up to 16 characters)', { input: def || '', max: 16, ok: ok || 'Save' });
     return v == null ? null : v.slice(0, 16);
   }
   async function liveSave() {
     var i = L.info; if (!i) return;
-    var n = lvName(i.name); if (n == null) return;
+    var n = await lvName(i.name); if (n == null) return;
     if (await lv('save', { bank: i.bank || 0, index: i.index, name: n }, { busy: true, clean: true })) {
       names()[i.index] = n; saveSettings(); toast('Saved as ' + label(i.index) + ' ' + n);
     }
   }
   async function liveSaveAs() {
     var i = L.info || {};
-    var where = prompt('Save to which preset? (for example ' + label(Math.min(count() - 1, (i.index || 0) + 1)) + ')', '');
+    var where = await ask('Save to which preset? (for example ' + label(Math.min(count() - 1, (i.index || 0) + 1)) + ')', { input: '', max: 4, ok: 'Next' });
     if (where == null) return;
     var to = parseLabel(where);
     if (to == null) { toast('Don\'t know preset ' + where, 'err'); return; }
-    if (to !== i.index && !confirm('This replaces preset ' + label(to) + (nameOf(to) ? ' "' + nameOf(to) + '"' : '') + ' on the pedal. Go on?')) return;
-    var n = lvName(i.name); if (n == null) return;
+    if (to !== i.index && !await ask('This replaces preset ' + label(to) + (nameOf(to) ? ' "' + nameOf(to) + '"' : '') + ' on the pedal.', { ok: 'Replace', danger: true })) return;
+    var n = await lvName(i.name); if (n == null) return;
     if (await lv('save', { bank: i.bank || 0, index: to, name: n }, { busy: true, clean: true })) {
       names()[to] = n; saveSettings(); S.preset = to; toast('Saved as ' + label(to) + ' ' + n);
     }
   }
   async function liveRename() {
     var i = L.info; if (!i) return;
-    var n = lvName(i.name); if (n == null) return;
+    var n = await lvName(i.name, 'Rename'); if (n == null) return;
     if (await lv('rename', { bank: i.bank || 0, index: i.index, name: n }, { busy: true, dirty: false })) {
       i.name = n; names()[i.index] = n; saveSettings(); toast('Renamed'); render();
     }
@@ -1187,7 +1329,7 @@
     if (has) return h('div', { class: 'row muted small', style: 'margin:4px 2px 14px' }, input,
       '✓ Model names from your HX Edit (' + C.data.syms.length + ' models)', h('span', { class: 'grow' }),
       h('button', { class: 'small', onclick: function () { input.click(); } }, 'Import again…'),
-      h('button', { class: 'small', onclick: async function () { if (confirm('Forget the imported model names?')) { await C.clear(); render(); } } }, 'Forget'));
+      h('button', { class: 'small', onclick: async function () { if (await ask('Forget the imported model names?', { ok: 'Forget', danger: true })) { await C.clear(); render(); } } }, 'Forget'));
     return h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'Model names'),
       h('p', null, 'The pedal sends models and settings as numbers. Their names come from your own copy of HX Edit, imported once — the app doesn\'t include any of Line 6\'s data.'),
       h('ol', { class: 'small' },
@@ -1236,7 +1378,7 @@
       popMenu(more, [
         d.fromSetlist != null ? ['Put back into the setlist', putBackInSetlist] : null,
         ['Undo all changes (revert)', revertDoc],
-        ['Close the file', function () { if (!S.dirty || confirm('Close without saving?')) { S.doc = null; render(); } }]]);
+        ['Close the file', async function () { if (!S.dirty || await ask('Close without saving?', { ok: 'Close', danger: true })) { S.doc = null; render(); } }]]);
     } }, '⋮');
     add(page, h('div', { class: 'card lvbar' },
       h('div', { class: 'row nowrap' }, nameIn,
@@ -1537,7 +1679,7 @@
       h('div', { class: 'row' },
         PF.isDemo ? h('a', { href: location.pathname }, 'Leave the demo') : h('a', { href: '?demo' }, 'Try the demo (no pedal needed)'),
         PF.isAndroid ? h('button', { onclick: function () { var pre = $('usblog'); pre.style.display = ''; pre.textContent = PF.Pedal.log() || '(empty — use Presets › Read names from pedal first)'; } }, 'Show USB log') : null,
-        h('button', { onclick: function () { if (confirm('Reset all app settings and preset names?')) { localStorage.removeItem(KEY); location.reload(); } } }, 'Reset settings')),
+        h('button', { onclick: async function () { if (await ask('Reset all app settings and preset names?', { ok: 'Reset', danger: true })) { localStorage.removeItem(KEY); location.reload(); } } }, 'Reset settings')),
       h('pre', { id: 'usblog', class: 'mon', style: 'display:none;margin-top:10px;white-space:pre-wrap' })));
     return page;
   }

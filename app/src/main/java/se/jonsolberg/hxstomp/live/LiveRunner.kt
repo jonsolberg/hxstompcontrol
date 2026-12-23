@@ -163,6 +163,7 @@ class LiveRunner(
                     s.addBlock(int(a, "slot"), int(a, "model"), (a["paired"] as? Number)?.toInt() ?: -1, (a["single"] as? Number)?.toInt())
                     preset()
                 }
+                "io" -> { s.setIo(int(a, "slot"), (a["input"] as? Number)?.toInt(), (a["output"] as? Number)?.toInt()); preset() }
                 "move" -> { s.moveBlock(int(a, "src"), int(a, "dst")); preset() }
                 "delete" -> { s.deleteBlock(int(a, "slot")); preset() }
                 "assign" -> { s.assignSwitch(int(a, "slot"), int(a, "fs") - 1, a["on"] == true); preset() }

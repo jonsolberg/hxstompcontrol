@@ -363,6 +363,10 @@
     function fresh() {
       var slots = [];
       for (var i = 0; i < 20; i++) slots.push({ slot: i, index: i, kind: i === 0 ? 0 : i === 9 ? 1 : i === 10 ? 2 : i === 19 ? 3 : 8, row: i > 10 ? 1 : 0, params: [] });
+      slots[0].params = [['b', false], ['f', -48], ['f', 0.5]]; slots[0].source = 1;
+      slots[9].params = [['f', 0.5], ['f', 0]];
+      slots[10].model = 257; slots[10].params = [['f', 0.5], ['f', 0.5], ['b', false]];
+      slots[19].model = 151; slots[19].params = [['f', 0], ['f', 0.5], ['f', 0], ['f', 0.5], ['b', false], ['f', 0]];
       slots[1] = blk(1, 2, true, -1, 0); slots[2] = blk(2, 0, true, -1, 1); slots[3] = blk(3, 10, true, 12, 0);
       slots[4] = blk(4, 4, false, -1, 2); slots[5] = blk(5, 6, true, -1, 3); slots[6] = blk(6, 9, true, -1, 0);
       return { dsps: [{ dsp: 0, split: false, splitIndex: 10, mixerIndex: 19, slots: slots }], snapshot: 0, snapshots: ['Verse', 'Chorus', 'Solo'], switches: [], device: 'P33', focus: 2 };
@@ -400,7 +404,9 @@
           case 'select': load(a.index); return current();
           case 'save': presets[a.index] = clone(st.p); PF.demoNames[a.index] = a.name; st.index = a.index; st.name = a.name; return current();
           case 'rename': PF.demoNames[a.index] = a.name; if (a.index === st.index) st.name = a.name; return {};
+          case 'io': slot(a.slot).source = a.input; return current();
           case 'swap': case 'add': {
+            if (slot(a.slot).kind === 2) { b = slot(a.slot); b.model = a.model; b.params = a.model === 256 ? [['f', 0.5], ['b', false]] : [['f', 0.5], ['f', 0.5], ['b', false]]; return current(); }
             var m = a.model, nb = blk(a.slot, m, true, a.paired != null ? a.paired : -1, op === 'swap' ? slot(a.slot).fs : 0);
             nb.row = slot(a.slot).row; st.p.dsps[0].slots[a.slot] = nb; return current();
           }
@@ -408,7 +414,9 @@
             var s = slot(a.src), d = slot(a.dst);
             if (d.kind !== 8) throw new Error('The pedal refused the move (code -3).');
             s.slot = s.index = a.dst; s.row = d.row; d.slot = d.index = a.src; d.row = a.src > 10 ? 1 : 0;
-            st.p.dsps[0].slots[a.dst] = s; st.p.dsps[0].slots[a.src] = d; return current();
+            st.p.dsps[0].slots[a.dst] = s; st.p.dsps[0].slots[a.src] = d;
+            st.p.dsps[0].split = st.p.dsps[0].slots.some(function (q) { return q.row === 1 && (q.kind === 6 || q.kind === 7); });
+            return current();
           }
           case 'delete': st.p.dsps[0].slots[a.slot] = { slot: a.slot, index: a.slot, kind: 8, row: slot(a.slot).row, params: [] }; return current();
           case 'assign': b = slot(a.slot); b.fs = a.on ? a.fs : 0; return current();

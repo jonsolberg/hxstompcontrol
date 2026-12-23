@@ -136,8 +136,13 @@ object Parse {
                         val holder = (c as? MpMap)?.entries?.map { it.second }?.firstOrNull { Mp.get(it, 8) != null }
                         m["model"] = Mp.long(Mp.get(holder, 8))
                         m["params"] = params(holder, 7)
+                        m["col"] = Mp.long(Mp.get(holder, 13))   // its column along path A, when split
+                        m["active"] = Mp.bool(Mp.get(c, 18))
                     }
-                    0L, 1L -> m["params"] = params(c, 7)
+                    0L, 1L -> {
+                        m["params"] = params(c, 7)
+                        if (kind == 0L) m["source"] = Mp.long(Mp.get(c, 5)) // input: 1 Main L/R, 4 Return L/R, 6 USB 5/6
+                    }
                 }
                 if (kind == 6L || kind == 7L) {
                     val fs = bySlot[wire]

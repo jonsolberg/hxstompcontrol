@@ -91,6 +91,8 @@ class LiveProtocolTest {
         assertEquals("83660e642865826203648317c2194c1aff", h(Edits.swapModel(14, 3, 76, -1)))
         assertEquals("83660f642765826204638213061483188317c2194c1aff09010ac3", h(Edits.addBlock(15, 4, 76, -1)))
         assertEquals("8366106438658262046600", h(Edits.bypassToSwitch(16, 4, 0)))
+        // op 42: the input's source (Return L/R = 4) on the input node at slot 0
+        assertEquals("836611642a658262003304", h(Edits.setIo(17, 0, 4, null)))
     }
 
     @Test fun namesAreNulTerminated() {
@@ -156,6 +158,7 @@ class LiveProtocolTest {
         assertTrue(json, json.contains("\"snapshots\":[\"SNAPSHOT 1\",\"SNAPSHOT 2\",\"SNAPSHOT 3\"]"))
         assertTrue(json, json.contains("\"snapshot\":0"))
         assertTrue(json, json.contains("\"split\":false,\"splitIndex\":10,\"mixerIndex\":19"))
+        assertTrue(json, json.contains("{\"slot\":0,\"index\":0,\"kind\":0,\"row\":0,\"params\":["))
     }
 
     @Test fun parsesASplitPreset() {

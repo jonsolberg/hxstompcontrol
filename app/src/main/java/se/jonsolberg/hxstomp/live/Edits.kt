@@ -18,6 +18,7 @@ object Edits {
     const val OP_DELETE_BLOCK = 28L
     const val OP_SET_VALUE = 30L
     const val OP_ADD_BLOCK = 39L
+    const val OP_SET_IO = 42L
     const val OP_SWAP_MODEL = 40L
     const val OP_BYPASS = 41L
     const val OP_MOVE_BLOCK = 43L
@@ -89,6 +90,10 @@ object Edits {
         98L to slot.toLong(),
         99L to m(19L to 6L, 20L to m(24L to modelRef(model, paired), 9L to 1L, 10L to true)),
     ))
+
+    /** Routes an input node ({51: source}) or an output node ({52: destination}). */
+    fun setIo(txn: Int, slot: Int, input: Int?, output: Int?) = body(txn, OP_SET_IO,
+        if (input != null) m(98L to slot.toLong(), 51L to input.toLong()) else m(98L to slot.toLong(), 52L to (output ?: 0).toLong()))
 
     /** Footswitch numbers are zero-based here (FS1 = 0). */
     fun bypassToSwitch(txn: Int, slot: Int, switch: Int) = body(txn, OP_BYPASS_TO_SWITCH, m(98L to slot.toLong(), 102L to switch.toLong()))
