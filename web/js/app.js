@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.6.36';
+  var VERSION = '0.6.37';
   var PF = window.HXPlatform, HLX = window.HLX, CC = window.HXMidiMap.CC;
 
   // ------------------------------------------------------------------ settings (kept in the browser)
@@ -358,19 +358,19 @@
     var panel = h('div', { class: 'hxpanel' + (conn ? '' : ' off') },
       // jacks along the top edge
       // the top edge, left to right as seen from the front (the manual shows it from behind)
-      [[70, '⏻', 'switch'], [125, 'DC IN', 'dc'], [190, 'USB', 'usb'],
-        [322, 'RIGHT', ''], [432, 'L/MONO', ''], [542, 'RIGHT', ''], [652, 'L/MONO', ''], [762, 'FS 4/5', '']].map(function (j) {
+      [[83, '⏻', 'switch'], [147, 'DC IN', 'dc'], [221, 'USB', 'usb'],
+        [322, 'RIGHT', ''], [432, 'L/MONO', ''], [552, 'RIGHT', ''], [672, 'L/MONO', ''], [800, 'FS 4/5', '']].map(function (j) {
         // seen from above only the 1/4" jacks stick out; USB, DC IN and the power switch are flush, so they only get their label
         return [j[2] ? null : at(j[0], -7, h('span', { class: 'jack' })), at(j[0], -26, h('span', { class: 'jlabel' }, j[1]))];
       }),
-      at(377, -44, h('span', { class: 'jlabel grp' }, 'OUTPUT')), at(597, -44, h('span', { class: 'jlabel grp' }, 'INPUT')),
-      at(762, -44, h('span', { class: 'jlabel grp' }, 'EXP 1/2')),
+      at(377, -44, h('span', { class: 'jlabel grp' }, 'OUTPUT')), at(612, -44, h('span', { class: 'jlabel grp' }, 'INPUT')),
+      at(800, -44, h('span', { class: 'jlabel grp' }, 'EXP 1/2')),
       // left side, back to front: MIDI IN, MIDI OUT/THRU, PHONES
-      [[150, 'MIDI IN', 'din'], [270, 'MIDI OUT/THRU', 'din'], [486, 'PHONES', '']].map(function (j) {
+      [[282, 'MIDI IN', 'din'], [390, 'MIDI OUT/THRU', 'din'], [505, 'PHONES', '']].map(function (j) {
         return [j[2] === 'din' ? null : at(-8, j[0], h('span', { class: 'jack side' })), at(-28, j[0], h('span', { class: 'jlabel vert' }, j[1]))];
       }),
       // right side, back to front: RETURN/AUX IN RIGHT and L/MONO, SEND (stereo)
-      [[243, 'RETURN R'], [354, 'RETURN L/MONO'], [465, 'SEND']].map(function (j) {
+      [[264, 'RETURN R'], [389, 'RETURN L/MONO'], [515, 'SEND']].map(function (j) {
         return [at(928, j[0], h('span', { class: 'jack side right' })), at(948, j[0], h('span', { class: 'jlabel vert' }, j[1]))];
       }),
       // tap an edge for a drawing of its jacks, as in the manual
@@ -550,7 +550,7 @@
         ['jack', 'OUTPUT L/MONO', 'To an amp, FRFR speaker or mixer. L/MONO alone for mono.'], ['jack', 'OUTPUT RIGHT', 'The right side in stereo.'],
         ['usb', 'USB', 'To this phone or a computer: editing, MIDI and USB audio.'], ['dc', 'DC IN 9V 3A', 'The supplied power supply.'], ['switch', 'POWER', 'On and off.']] },
     left: { title: 'Left side', items: [['din', 'MIDI IN', 'From a MIDI controller.'], ['din', 'MIDI OUT/THRU', 'To other MIDI gear.'], ['jack', 'PHONES', 'Headphones; the VOLUME knob sets the level.']] },
-    right: { title: 'Right side', items: [['jack', 'SEND', 'Stereo TRS send: an effects loop, or two with a Y cable, or 4-cable method.'],
+    right: { title: 'Right side', items: [['jack', 'SEND STEREO', 'Stereo TRS send: an effects loop, or two with a Y cable, or 4-cable method.'],
       ['jack', 'RETURN/AUX IN L/MONO', 'Back from the loop, or an aux source.'], ['jack', 'RETURN/AUX IN RIGHT', 'The right side of a stereo return.']] }
   };
   /**
@@ -558,13 +558,13 @@
    * and its jacks where they really are (from the pedal drawing above: x on the back, y on the sides).
    */
   var EDGE = {
-    back: { len: 920, pos: [762, 652, 542, 432, 322, 190, 125, 70].map(function (x) { return 920 - x; }) },
-    left: { len: 660, pos: [150, 270, 486] },
-    right: { len: 660, pos: [465, 354, 243].map(function (y) { return 660 - y; }) }
+    back: { len: 920, pos: [800, 672, 552, 432, 322, 221, 147, 83].map(function (x) { return 920 - x; }) },
+    left: { len: 660, pos: [282, 390, 505] },
+    right: { len: 660, pos: [515, 389, 264].map(function (y) { return 660 - y; }) }
   };
   function jackSheet(side) {
     var d = JACKS[side], e = EDGE[side], NS = 'http://www.w3.org/2000/svg', sc = 0.6, M = 18;
-    var L = e.len * sc, W = L + 2 * M, TOP = 58, BOT = 178, H = BOT + 12, cy = 118;
+    var L = e.len * sc, W = L + 2 * M, TOP = 46, BOT = 196, H = BOT + 10, cy = 140;
     function el(t, a, txt) { var q = document.createElementNS(NS, t); Object.keys(a).forEach(function (k) { q.setAttribute(k, a[k]); }); if (txt) q.textContent = txt; return q; }
     function X(pos) { return M + pos * sc; }
     var svg = el('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'jackface' });
@@ -581,40 +581,49 @@
 
     // what shows over the top edge: the knobs and the footswitches (with their coloured rings)
     var fsCols = ['#8b5cf6', '#22c55e', '#ef4444'];
-    function knob(pos, w, h0) { svg.appendChild(el('rect', { x: X(pos) - w / 2, y: TOP - h0, width: w, height: h0 + 4, rx: 4, class: 'jfknob' })); }
+    function knob(pos, w, h0) { svg.appendChild(el('rect', { x: X(pos) - w / 2, y: TOP - h0, width: w, height: h0 + 4, rx: 3, class: 'jfknob' })); svg.appendChild(el('rect', { x: X(pos) - w / 2 + 3, y: TOP - h0 + 2, width: w - 6, height: 3, rx: 1.5, class: 'jfknobtop' })); }
     function fsw(pos, col, base) {
       base = base || TOP;
-      svg.appendChild(el('rect', { x: X(pos) - 13, y: base - 22, width: 26, height: 22, rx: 3, fill: 'url(#jfCap)', class: 'jfcap' }));
+      svg.appendChild(el('rect', { x: X(pos) - 11, y: base - 30, width: 22, height: 20, rx: 2, fill: 'url(#jfCap)', class: 'jfcap' }));
+      svg.appendChild(el('rect', { x: X(pos) - 16, y: base - 12, width: 32, height: 9, rx: 1, fill: 'url(#jfCap)', class: 'jfcap' }));
       svg.appendChild(el('rect', { x: X(pos) - 24, y: base - 5, width: 48, height: 5, rx: 2.5, fill: col, class: 'jfring' }));
     }
     var front = side === 'back' ? null : side === 'left' ? function (y) { return y; } : function (y) { return 660 - y; };
     if (side === 'back') {
-      [104].forEach(function (p) { knob(p, 36, 16); });
-      [305].forEach(function (p) { knob(p, 46, 13); });
-      [776, 640, 503].forEach(function (p) { knob(p, 40, 18); });
+      [104].forEach(function (p) { knob(p, 30, 22); });
+      [305].forEach(function (p) { knob(p, 40, 20); });
+      [776, 640, 503].forEach(function (p) { knob(p, 34, 26); });
       [820, 460, 100].forEach(function (p, i) { fsw(p, fsCols[i]); });
     } else {
-      knob(front(95), 46, 13); knob(front(165), 36, 16); knob(front(232), 46, 13); knob(front(350), 40, 18);
+      knob(front(95), 40, 20); knob(front(165), 30, 22); knob(front(232), 40, 20); knob(front(350), 34, 26);
     }
     // the edge itself: the main body, and on the sides the raised footswitch plate at the front
-    svg.appendChild(el('rect', { x: M, y: TOP, width: L, height: BOT - TOP, rx: 9, fill: 'url(#jfBody)', class: 'jfedge' }));
-    if (front) {
+    if (!front) svg.appendChild(el('rect', { x: M, y: TOP, width: L, height: BOT - TOP, rx: 6, fill: 'url(#jfBody)', class: 'jfedge' }));
+    else {
+      var fx = X(front(660)), sx = X(front(417)), dir = fx < sx ? 1 : -1, bx = X(front(0));
+      svg.appendChild(el('path', { d: 'M' + fx + ' ' + (BOT - 6) + ' V' + (TOP + 26) + ' L' + (fx + dir * 44) + ' ' + (TOP - 10) + ' H' + (sx - dir * 6) + ' L' + sx + ' ' + TOP +
+        ' H' + (bx - dir * 6) + ' Q' + bx + ' ' + TOP + ' ' + bx + ' ' + (TOP + 6) + ' V' + (BOT - 6) + ' Q' + bx + ' ' + BOT + ' ' + (bx - dir * 6) + ' ' + BOT + ' H' + (fx + dir * 6) + ' Q' + fx + ' ' + BOT + ' ' + fx + ' ' + (BOT - 6) + ' Z',
+        fill: 'url(#jfBody)', class: 'jfedge' }));
+      fsw(front(555), fsCols[side === 'left' ? 0 : 2], TOP - 10);
+    }
+    if (false) {
       var a = X(Math.min(front(417), front(660))), b = X(Math.max(front(417), front(660)));
       // the footswitch plate stands a little higher, with its own top edge
       svg.appendChild(el('path', { d: 'M' + a + ' ' + (TOP + 30) + ' V' + (TOP - 2) + ' Q' + a + ' ' + (TOP - 8) + ' ' + (a + 6) + ' ' + (TOP - 8) + ' H' + (b - 6) + ' Q' + b + ' ' + (TOP - 8) + ' ' + b + ' ' + (TOP - 2) + ' V' + (TOP + 30), fill: 'url(#jfBody)', class: 'jfplate' }));
       svg.appendChild(el('line', { x1: a + 2, y1: TOP + 30, x2: b - 2, y2: TOP + 30, class: 'jfseam' }));
-      fsw(front(555), fsCols[side === 'left' ? 0 : 2], TOP - 8);
     }
     [M + 22, M + L - 22].forEach(function (x) { svg.appendChild(el('rect', { x: x - 16, y: BOT - 2, width: 32, height: 8, rx: 3, class: 'jffoot' })); });
 
     function hex(r) { var pts = []; for (var q = 0; q < 6; q++) { var t = (q * 60 + 30) * Math.PI / 180; pts.push((r * Math.cos(t)).toFixed(2) + ',' + (r * Math.sin(t)).toFixed(2)); } return pts.join(' '); }
+    var groups = side === 'back' ? [[1, 2, 'INPUT'], [3, 4, 'OUTPUT BAL/UNBAL']] : side === 'right' ? [[1, 2, 'RETURN/AUX IN']] : side === 'left' ? [[0, 1, 'MIDI']] : [];
+    function inGroup(k) { return groups.some(function (g) { return k >= g[0] && k <= g[1]; }); }
     d.items.forEach(function (it, k) {
       var cx = X(e.pos[k]);
       var g = el('g', { transform: 'translate(' + cx.toFixed(1) + ' ' + cy + ')' });
       if (it[0] === 'jack') {
         // 1/4" jack: a bevelled black plastic spacer against the chassis and the silver hex nut on it
-        g.appendChild(el('circle', { r: 26, class: 'jfspacer' }));
-        g.appendChild(el('circle', { r: 23, class: 'jfspacertop' }));
+        g.appendChild(el('circle', { r: 24, class: 'jfspacer' }));
+        g.appendChild(el('circle', { r: 22, class: 'jfspacertop' }));
         // as on the real one: just the plain hex nut, the end of the bushing and the hole
         g.appendChild(el('polygon', { points: hex(20), class: 'jfhex' }));
         g.appendChild(el('circle', { r: 11.5, class: 'jfbush' }));
@@ -640,13 +649,14 @@
       }
       svg.appendChild(g);
       // the markings printed under each jack
-      var words = it[1].replace('RETURN/AUX IN ', '').replace('MIDI ', '').replace('EXP 1/2 · ', 'EXP 1/2\n').replace('INPUT ', '').replace('OUTPUT ', '').replace('DC IN 9V 3A', 'DC IN\n9V 3A').replace('PHONES', '🎧').split('\n');
-      words.forEach(function (w, j) { svg.appendChild(el('text', { x: cx, y: cy + 42 + j * 10, class: 'jftext' }, w)); });
+      var words = it[1].replace('SEND STEREO', 'SEND\nSTEREO').replace('RETURN/AUX IN ', '').replace('MIDI ', '').replace('EXP 1/2 · ', 'EXP 1/2\n').replace('INPUT ', '').replace('OUTPUT ', '').replace('DC IN 9V 3A', 'DC IN\n9VDC 3A').replace('PHONES', '🎧').replace('POWER', '•').split('\n');
+      words.forEach(function (w, j) { svg.appendChild(el('text', { x: cx, y: cy - 34 - (words.length - 1 - j) * 11, class: 'jftext' + ((j === 0 && words.length > 1) || (words.length === 1 && !inGroup(k)) ? ' big' : '') }, w)); });
     });
     // group markings over INPUT, OUTPUT, MIDI and the return pair
-    var groups = side === 'back' ? [[1, 2, 'INPUT'], [3, 4, 'OUTPUT BAL/UNBAL']] : side === 'right' ? [[1, 2, 'RETURN/AUX IN']] : side === 'left' ? [[0, 1, 'MIDI']] : [];
     groups.forEach(function (g) { var a = X(e.pos[g[0]]), b = X(e.pos[g[1]]);
-      svg.appendChild(el('text', { x: (a + b) / 2, y: TOP + 13, class: 'jftext grp' }, g[2])); svg.appendChild(el('line', { x1: a - 22, y1: TOP + 18, x2: b + 22, y2: TOP + 18, class: 'jfline' })); });
+      var m = (a + b) / 2, half = g[2].length * 2.7 + 5, y = cy - 52;
+      svg.appendChild(el('text', { x: m, y: y + 4, class: 'jftext grp' }, g[2]));
+      svg.appendChild(el('line', { x1: a - 28, y1: y, x2: m - half, y2: y, class: 'jfline' })); svg.appendChild(el('line', { x1: m + half, y1: y, x2: b + 28, y2: y, class: 'jfline' })); });
     var list = h('dl', { class: 'jacklist' });
     d.items.forEach(function (it) { list.appendChild(h('dt', null, it[1])); list.appendChild(h('dd', null, it[2])); });
     var tabs = h('div', { class: 'seg', style: 'margin-bottom:10px' }, ['left', 'back', 'right'].map(function (k) {

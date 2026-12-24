@@ -1160,3 +1160,6 @@ nav.tabs::-webkit-scrollbar { display: none; }
 .jackface .jfplate { stroke: #000; stroke-width: 1; }
 .jackface .jfseam { stroke: rgba(0,0,0,.6); stroke-width: 1.5; }
 .jackface .jfbush { fill: #b7bbc0; stroke: #8a8e94; stroke-width: 1; }
+.jackface .jfknob { fill: #121315; stroke: #000; }
+.jackface .jfknobtop { fill: #2a2c30; }
+.jackface .jftext.big { font-size: 11px; }
