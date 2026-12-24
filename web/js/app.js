@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.6.28';
+  var VERSION = '0.6.29';
   var PF = window.HXPlatform, HLX = window.HLX, CC = window.HXMidiMap.CC;
 
   // ------------------------------------------------------------------ settings (kept in the browser)
@@ -360,13 +360,14 @@
       // the top edge, left to right as seen from the front (the manual shows it from behind)
       [[70, '⏻', 'switch'], [125, 'DC IN', 'dc'], [190, 'USB', 'usb'],
         [330, 'RIGHT', ''], [425, 'L/MONO', ''], [565, 'RIGHT', ''], [660, 'L/MONO', ''], [800, 'FS 4/5', '']].map(function (j) {
-        return [at(j[0], 5, h('span', { class: 'jack ' + j[2] })), at(j[0], -14, h('span', { class: 'jlabel' }, j[1]))];
+        // seen from above only the 1/4" jacks stick out; USB, DC IN and the power switch are flush, so they only get their label
+        return [j[2] ? null : at(j[0], 5, h('span', { class: 'jack' })), at(j[0], -14, h('span', { class: 'jlabel' }, j[1]))];
       }),
       at(377, -32, h('span', { class: 'jlabel grp' }, 'OUTPUT')), at(612, -32, h('span', { class: 'jlabel grp' }, 'INPUT')),
       at(800, -32, h('span', { class: 'jlabel grp' }, 'EXP 1/2')),
       // left side, back to front: MIDI IN, MIDI OUT/THRU, PHONES
       [[105, 'MIDI IN', 'din'], [190, 'MIDI OUT/THRU', 'din'], [330, 'PHONES', '']].map(function (j) {
-        return [at(5, j[0], h('span', { class: 'jack side ' + j[2] })), at(-14, j[0], h('span', { class: 'jlabel vert' }, j[1]))];
+        return [j[2] === 'din' ? null : at(5, j[0], h('span', { class: 'jack side' })), at(-14, j[0], h('span', { class: 'jlabel vert' }, j[1]))];
       }),
       // right side, back to front: RETURN/AUX IN RIGHT and L/MONO, SEND (stereo)
       [[105, 'RETURN R'], [215, 'RETURN L/MONO'], [330, 'SEND']].map(function (j) {
@@ -557,17 +558,46 @@
     function el(t, a, txt) { var e = document.createElementNS(NS, t); Object.keys(a).forEach(function (k) { e.setAttribute(k, a[k]); }); if (txt) e.textContent = txt; return e; }
     var svg = el('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'jackface' });
     svg.style.maxWidth = Math.round(W * 1.15) + 'px';
+    var defs = el('defs', {}), lg = el('linearGradient', { id: 'jfMetal', x1: '0', y1: '0', x2: '1', y2: '1' });
+    [['0', '#eef0f2'], ['0.45', '#b4b8bd'], ['1', '#6c7076']].forEach(function (st) { lg.appendChild(el('stop', { offset: st[0], 'stop-color': st[1] })); });
+    defs.appendChild(lg); svg.appendChild(defs);
     svg.appendChild(el('rect', { x: 2, y: 2, width: W - 4, height: H - 4, rx: 10, class: 'jfpanel' }));
     var x0 = 20 + 38;
     d.items.forEach(function (it, k) {
       var cx = x0 + k * 76, cy = 70;
-      if (it[0] === 'jack') { svg.appendChild(el('circle', { cx: cx, cy: cy, r: 19, class: 'jfnut' })); svg.appendChild(el('circle', { cx: cx, cy: cy, r: 8, class: 'jfhole' })); }
-      else if (it[0] === 'din') { svg.appendChild(el('circle', { cx: cx, cy: cy, r: 21, class: 'jfnut' })); svg.appendChild(el('circle', { cx: cx, cy: cy, r: 15, class: 'jfhole' }));
-        [-60, -30, 0, 30, 60].forEach(function (a) { var r = 9, t = (a - 90) * Math.PI / 180; svg.appendChild(el('circle', { cx: cx + r * Math.cos(t), cy: cy + 2 + r * Math.sin(t), r: 1.8, class: 'jfpin' })); }); }
-      else if (it[0] === 'usb') { svg.appendChild(el('rect', { x: cx - 11, y: cy - 11, width: 22, height: 22, rx: 3, class: 'jfhole' })); svg.appendChild(el('rect', { x: cx - 6, y: cy - 5, width: 12, height: 10, rx: 1, class: 'jfnut' })); }
-      else if (it[0] === 'dc') { svg.appendChild(el('circle', { cx: cx, cy: cy, r: 12, class: 'jfhole' })); svg.appendChild(el('circle', { cx: cx, cy: cy, r: 3, class: 'jfpin' })); }
-      else { svg.appendChild(el('rect', { x: cx - 8, y: cy - 15, width: 16, height: 30, rx: 3, class: 'jfhole' })); svg.appendChild(el('rect', { x: cx - 5, y: cy - 12, width: 10, height: 12, rx: 2, class: 'jfnut' })); }
-      var words = it[1].replace('RETURN/AUX IN ', '').replace('EXP 1/2 · ', 'EXP 1/2\n').replace('INPUT ', '').replace('OUTPUT ', '').replace('DC IN 9V 3A', 'DC IN').split('\n');
+      var g = el('g', { transform: 'translate(' + cx + ' ' + cy + ')' });
+      function hex(r) { var pts = []; for (var q = 0; q < 6; q++) { var t = (q * 60 + 30) * Math.PI / 180; pts.push((r * Math.cos(t)).toFixed(2) + ',' + (r * Math.sin(t)).toFixed(2)); } return pts.join(' '); }
+      if (it[0] === 'jack') {
+        // 1/4" jack: a hex nut on a threaded bushing, a washer, and the dark socket
+        g.appendChild(el('polygon', { points: hex(21), class: 'jfhex' }));
+        g.appendChild(el('circle', { r: 15.5, class: 'jfwasher' }));
+        g.appendChild(el('circle', { r: 12, class: 'jfthread' }));
+        g.appendChild(el('circle', { r: 7.5, class: 'jfhole' }));
+        g.appendChild(el('path', { d: 'M-4.5 -4.5 A6.4 6.4 0 0 1 4.5 -4.5', class: 'jfglint' }));
+      } else if (it[0] === 'din') {
+        // 5-pin DIN socket (female), all black plastic: a round body, the key notch at the top, five holes in a half circle
+        g.appendChild(el('circle', { r: 22, class: 'jfdinbody' }));
+        g.appendChild(el('circle', { r: 15.5, class: 'jfdinface' }));
+        g.appendChild(el('rect', { x: -2.4, y: -16.5, width: 4.8, height: 5.5, rx: 1, class: 'jfdinnotch' }));
+        [180, 135, 90, 45, 0].forEach(function (a) { var t = a * Math.PI / 180; g.appendChild(el('circle', { cx: 8.5 * Math.cos(t), cy: 1 + 8.5 * Math.sin(t), r: 2, class: 'jfdinhole' })); });
+      } else if (it[0] === 'usb') {
+        // USB-B: square with the top corners cut, a white tongue in the middle
+        g.appendChild(el('path', { d: 'M-10 -6 L-6 -10 H6 L10 -6 V10 H-10 Z', class: 'jfusbshell' }));
+        g.appendChild(el('path', { d: 'M-7.5 -4.5 L-4.5 -7.5 H4.5 L7.5 -4.5 V7.5 H-7.5 Z', class: 'jfhole' }));
+        g.appendChild(el('rect', { x: -4, y: -3.5, width: 8, height: 7, rx: 0.8, class: 'jftongue' }));
+      } else if (it[0] === 'dc') {
+        // DC barrel: round socket with a centre pin
+        g.appendChild(el('circle', { r: 12, class: 'jfwasher' }));
+        g.appendChild(el('circle', { r: 8.5, class: 'jfhole' }));
+        g.appendChild(el('circle', { r: 2.6, class: 'jfpin' }));
+      } else {
+        // power switch: a small black push button in a rectangular bezel
+        g.appendChild(el('rect', { x: -9, y: -14, width: 18, height: 28, rx: 3, class: 'jfusbshell' }));
+        g.appendChild(el('rect', { x: -6, y: -11, width: 12, height: 22, rx: 2, class: 'jfbutton' }));
+        g.appendChild(el('line', { x1: -3, y1: -6, x2: 3, y2: -6, class: 'jfmark' }));
+      }
+      svg.appendChild(g);
+      var words = it[1].replace('RETURN/AUX IN ', '').replace('MIDI ', '').replace('EXP 1/2 · ', 'EXP 1/2\n').replace('INPUT ', '').replace('OUTPUT ', '').replace('DC IN 9V 3A', 'DC IN').split('\n');
       words.forEach(function (w, j) { svg.appendChild(el('text', { x: cx, y: 36 + j * 11 - (words.length - 1) * 11, class: 'jftext' }, w)); });
     });
     // group names over INPUT, OUTPUT and the return pair
