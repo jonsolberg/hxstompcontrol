@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.6.25';
+  var VERSION = '0.6.26';
   var PF = window.HXPlatform, HLX = window.HLX, CC = window.HXMidiMap.CC;
 
   // ------------------------------------------------------------------ settings (kept in the browser)
@@ -2937,6 +2937,18 @@
   window.addEventListener('beforeunload', function (e) { if (S.dirty) { e.preventDefault(); e.returnValue = ''; } });
   document.querySelectorAll('nav.tabs button').forEach(function (b) { b.addEventListener('click', function () { setPage(b.dataset.page); }); });
   $('status').addEventListener('click', statusPanel);
+  // Number fields keep to their range (MIDI values 0–127 and the like), before any field's own handler sees the value
+  function clampNumber(e, final) {
+    var t = e.target; if (!t || t.type !== 'number') return;
+    if (t.value === '') { if (final && t.min !== '') t.value = t.min; return; }
+    var v = Number(t.value), lo = t.min !== '' ? Number(t.min) : -Infinity, hi = t.max !== '' ? Number(t.max) : Infinity;
+    if (isNaN(v)) { t.value = t.min !== '' ? t.min : ''; return; }
+    if (!t.step || t.step === '1') v = Math.round(v);
+    if (v > hi) v = hi; if (final && v < lo) v = lo;
+    if (String(v) !== t.value) t.value = String(v);
+  }
+  document.addEventListener('input', function (e) { clampNumber(e, false); }, true);
+  document.addEventListener('change', function (e) { clampNumber(e, true); }, true);
   document.addEventListener('dragover', function (e) { e.preventDefault(); });
   document.addEventListener('drop', function (e) { e.preventDefault(); if (e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0], 'editor'); });
 
