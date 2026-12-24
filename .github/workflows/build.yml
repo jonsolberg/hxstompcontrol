@@ -60,8 +60,8 @@ jobs:
           # Fixed name, so releases/latest/download/HXStompControl.apk always points at the newest build.
           cp "$APK" HXStompControl.apk
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$APK" HXStompControl.apk --clobber
+            gh release upload "$TAG" "$APK" HXStompControl.apk tools/Prepare-HX-model-names.cmd --clobber
           else
-            gh release create "$TAG" "$APK" HXStompControl.apk --target "$GITHUB_SHA" \
+            gh release create "$TAG" "$APK" HXStompControl.apk tools/Prepare-HX-model-names.cmd --target "$GITHUB_SHA" \
               --title "HX Stomp Control $VERSION" --notes "Experimental build. Needs Android 8.0+ with USB host (OTG)." --latest
           fi

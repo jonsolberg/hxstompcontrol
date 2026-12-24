@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.5.4';
+  var VERSION = '0.5.5';
   var PF = window.HXPlatform, HLX = window.HLX, CC = window.HXMidiMap.CC;
 
   // ------------------------------------------------------------------ settings (kept in the browser)
@@ -1976,9 +1976,11 @@
     return h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'Model names'),
       h('p', null, 'The pedal sends models and settings as numbers. Their names come from your own copy of HX Edit, imported once — the app doesn\'t include any of Line 6\'s data.'),
       h('ol', { class: 'small' },
-        h('li', null, 'On the computer with HX Edit, find its ', h('b', null, 'res'), ' folder (in HX Edit\'s installation folder, usually under Program Files › Line6 on Windows).'),
-        h('li', null, 'Zip the whole folder, or at least Helix.sym, HelixModelDefs.bin, HelixControls.json and the .models files, and copy the zip to the phone.'),
+        h('li', null, 'On the Windows computer with HX Edit, download ', h('a', { href: 'https://github.com/jonsolberg/hxstompcontrol/releases/latest/download/Prepare-HX-model-names.cmd', target: '_blank' }, 'Prepare-HX-model-names.cmd'),
+          ' and double-click it. It puts ', h('b', null, 'HX Stomp model names.zip'), ' on the desktop. (If Windows warns: More info › Run anyway.)'),
+        h('li', null, 'Copy the zip to the phone (cable, Google Drive, e-mail…).'),
         h('li', null, 'Tap Import and pick the zip.')),
+      h('p', { class: 'muted small' }, 'On a Mac, or by hand: zip Helix.sym, HelixModelDefs.bin, HelixControls.json and the .models files from HX Edit\'s resources folder.'),
       h('div', { class: 'row' }, input, h('button', { class: 'primary', onclick: function () { input.click(); } }, 'Import…')));
   }
 
