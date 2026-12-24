@@ -383,10 +383,33 @@
     function current() { return { info: { bank: 0, index: st.index, name: st.name, snapshot: st.p.snapshot }, preset: clone(st.p) }; }
     function load(i) {
       st.index = i; st.name = PF.demoNames[i] || 'New Preset';
-      if (!presets[i] && /^New Preset$/.test(st.name)) { st.p = fresh(); st.p.dsps[0].slots.forEach(function (x) { if (x.kind === 6) { x.kind = 8; x.params = []; delete x.model; } }); return; }
-      st.p = presets[i] ? clone(presets[i]) : fresh();
+      if (!presets[i] && /^New Preset$/.test(st.name)) { st.p = fresh(); st.p.dsps[0].slots.forEach(function (x) { if (x.kind === 6) { x.kind = 8; x.params = []; delete x.model; } }); }
+      else st.p = presets[i] ? clone(presets[i]) : fresh();
+      snaps(); recall(st.p.snapshot || 0);
     }
     function slot(n) { return st.p.dsps[0].slots[n]; }
+    // Snapshots, like on the pedal: each one keeps every block's on/off, and the values of settings put on Snapshots.
+    function snapCtl(b, paired, i) { return st.p.ctl.some(function (c) { return c.source === 9 && c.slot === b.slot && !!c.paired === !!paired && c.param === i; }); }
+    function snapNow() {
+      var o = { on: {}, v: {} };
+      st.p.dsps[0].slots.forEach(function (b) {
+        if (b.kind !== 6 && b.kind !== 7) return;
+        o.on[b.slot] = b.on !== false;
+        b.params.forEach(function (tv, i) { if (snapCtl(b, false, i)) o.v[b.slot + ':0:' + i] = clone(tv); });
+        (b.pparams || []).forEach(function (tv, i) { if (snapCtl(b, true, i)) o.v[b.slot + ':1:' + i] = clone(tv); });
+      });
+      return o;
+    }
+    function snaps() { if (!st.p.snapState) st.p.snapState = [0, 1, 2].map(snapNow); return st.p.snapState; }
+    function forget(n) { (st.p.snapState || []).forEach(function (o) { delete o.on[n]; Object.keys(o.v).forEach(function (k) { if (+k.split(':')[0] === n) delete o.v[k]; }); }); }
+    function keep() { snaps()[st.p.snapshot || 0] = snapNow(); }
+    function recall(n) {
+      var o = snaps()[n]; if (!o) return;
+      st.p.dsps[0].slots.forEach(function (b) {
+        if (o.on[b.slot] != null) b.on = o.on[b.slot];
+        Object.keys(o.v).forEach(function (k) { var q = k.split(':'); if (+q[0] === b.slot) (q[1] === '1' ? b.pparams : b.params)[+q[2]] = clone(o.v[k]); });
+      });
+    }
     return {
       open: async function () {
         await PF.sleep(400);
@@ -405,21 +428,27 @@
         var b;
         switch (op) {
           case 'read': return current();
-          case 'bypass': slot(a.slot).on = !!a.on; return {};
-          case 'param': b = slot(a.slot); (a.paired ? b.pparams : b.params)[a.extra ? b.params.length - 1 : a.index] = a.value; return {};
-          case 'snapshot': st.p.snapshot = a.index; return current();
+          case 'bypass': slot(a.slot).on = !!a.on; keep(); return {};
+          case 'param': b = slot(a.slot); (a.paired ? b.pparams : b.params)[a.extra ? b.params.length - 1 : a.index] = a.value; keep(); return {};
+          case 'snapshot': {
+            keep();
+            if (globals[73] && globals[73][1] === 1 && presets[st.index]) { var saved = clone(presets[st.index]); if (saved.snapState) snaps()[st.p.snapshot || 0] = saved.snapState[st.p.snapshot || 0]; } // Snapshot edits: Discard
+            st.p.snapshot = a.index; recall(a.index); return current();
+          }
           case 'renameSnapshot': st.p.snapshots[a.index] = a.name; return current();
           case 'select': load(a.index); return current();
-          case 'save': presets[a.index] = clone(st.p); PF.demoNames[a.index] = a.name; st.name = a.name; return current();
+          case 'save': keep(); presets[a.index] = clone(st.p); PF.demoNames[a.index] = a.name; st.name = a.name; return current();
           case 'clear': PF.demoNames[a.index] = 'New Preset'; delete presets[a.index]; if (a.index === st.index) load(a.index); return {};
           case 'rename': PF.demoNames[a.index] = a.name; if (a.index === st.index) st.name = a.name; return {};
           case 'io': slot(a.slot).source = a.input; return current();
           case 'swap': case 'add': {
+            forget(a.slot);
             if (slot(a.slot).kind === 2) { b = slot(a.slot); b.model = a.model; b.params = a.model === 256 ? [['f', 0.5], ['b', false]] : [['f', 0.5], ['f', 0.5], ['b', false]]; return current(); }
             var m = a.model, nb = blk(a.slot, m, true, a.paired != null ? a.paired : -1, op === 'swap' ? slot(a.slot).fs : 0);
             nb.row = slot(a.slot).row; st.p.dsps[0].slots[a.slot] = nb; return current();
           }
           case 'move': {
+            forget(a.src); forget(a.dst);
             var s = slot(a.src), d = slot(a.dst);
             if (d.kind !== 8) throw new Error('The pedal refused the move (code -3).');
             s.slot = s.index = a.dst; s.row = d.row; d.slot = d.index = a.src; d.row = a.src > 10 ? 1 : 0;
@@ -427,7 +456,7 @@
             st.p.dsps[0].split = st.p.dsps[0].slots.some(function (q) { return q.row === 1 && (q.kind === 6 || q.kind === 7); });
             return current();
           }
-          case 'delete': st.p.dsps[0].slots[a.slot] = { slot: a.slot, index: a.slot, kind: 8, row: slot(a.slot).row, params: [] }; return current();
+          case 'delete': forget(a.slot); st.p.dsps[0].slots[a.slot] = { slot: a.slot, index: a.slot, kind: 8, row: slot(a.slot).row, params: [] }; return current();
           case 'assign': b = slot(a.slot); b.fs = a.on ? a.fs : 0; return current();
           case 'list': return PF.demoNames.map(function (n, i) { return { slot: i, name: n }; });
           case 'settings': return clone(globals);
@@ -439,6 +468,7 @@
             if (a.source != null) {
               st.p.ctl = st.p.ctl.filter(function (q) { return !same(q); });
               if (a.source > 0) { c = { source: a.source, slot: a.slot, paired: !!a.paired, param: a.index, cc: a.source === 8 ? 1 : 4, min: c ? c.min : null, max: c ? c.max : null }; st.p.ctl.push(c); }
+              if (a.source === 9) { var sb = slot(a.slot), cv = (a.paired ? sb.pparams : sb.params)[a.index]; snaps().forEach(function (o) { o.v[a.slot + ':' + (a.paired ? 1 : 0) + ':' + a.index] = clone(cv); }); }
               else c = null;
             }
             if (c) { if (a.min) c.min = a.min; if (a.max) c.max = a.max; if (a.cc != null) c.cc = a.cc; }

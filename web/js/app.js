@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.6.18';
+  var VERSION = '0.6.19';
   var PF = window.HXPlatform, HLX = window.HLX, CC = window.HXMidiMap.CC;
 
   // ------------------------------------------------------------------ settings (kept in the browser)
@@ -235,6 +235,8 @@
       if (m[1] < count()) { S.preset = m[1]; S.snapshot = null; syncFootswitches(); refreshDirect(); refreshPresetMarks(); }
     } else if (st === 0xB0 && m[1] === CC.SNAPSHOT && m[2] <= 3) {
       S.seen.cc69 = true; S.snapshot = m[2]; syncFootswitches(); refreshDirect();
+      // the demo pedal has no MIDI of its own: tell its live side, as a real pedal would switch itself
+      if (PF.isDemo && L.conn && L.p && L.p.snapshot !== m[2]) lv('snapshot', { index: m[2] }, { dirty: false }).then(function () { lvRefresh(); });
     }
   });
   function clockTick() {
@@ -1431,6 +1433,7 @@
       h('button', { class: showCab ? 'on' : '', onclick: function () { L.cabTab = true; L.focus = null; render(); } }, 'Cab: ' + LV.Catalog.model(x.paired).name)));
     if (!LV.Catalog.data && !PF.isDemo) add(body, h('p', { class: 'muted small' }, 'Import the model names from HX Edit (at the bottom) to see what each value is.'));
     add(body, showCab ? lvKnobs(x, LV.Catalog.describe(x.paired, x.pparams || []), true) : lvKnobs(x, LV.Catalog.describe(x.model, x.params).filter(function (q) { var ip = m.cat === 16 && irParam(x); return !ip || q.i !== ip.i; }), false)); // an IR block's IR is picked from the list below
+    if (snapCount() > 1) add(body, h('p', { class: 'muted small snaphint' }, 'On/off is kept per snapshot. A setting only differs per snapshot when it is on ', h('b', null, 'Snapshots'), ' under Controllers.'));
     return body;
   }
   function lvFsButton(x) {
