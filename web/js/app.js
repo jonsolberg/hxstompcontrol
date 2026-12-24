@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.4.6';
+  var VERSION = '0.4.7';
   var PF = window.HXPlatform, HLX = window.HLX, CC = window.HXMidiMap.CC;
 
   // ------------------------------------------------------------------ settings (kept in the browser)
@@ -1290,13 +1290,11 @@
       var t = document.querySelector('.chaintiles .tile.sel'); if (t) t.scrollIntoView({ inline: 'center', block: 'nearest' });
     }, 0);
     // the chain, as tiles, and the footswitches under it
-    var slots = lvSlots(), dsp = L.p.dsps[0], chain = h('div', { class: 'chaintiles' });
-    var node = function (k) { return slots.filter(function (x) { return x.kind === k; })[0]; };
-    var posOf = function (row) { return slots.filter(function (x) { return x.row === row && (x.kind === 6 || x.kind === 7 || x.kind === 8); }); };
-    var split = dsp.split || posOf(1).some(lvIsBlock);
-    chain.appendChild(lvChainGrid(node, posOf, split));
-    var chainNote = split ? null : L.showB ? h('p', { class: 'muted small', style: 'margin:4px 0 0' }, 'Drag a block onto path B, or tap + there, to split the signal into two parallel paths.')
-      : h('div', { class: 'row', style: 'margin-top:4px' }, h('button', { class: 'small', onclick: function () { L.showB = true; render(); } }, '⑂ Parallel path B…'));
+    var slots = lvSlots(), chain = h('div', { class: 'chaintiles' });
+    chain.appendChild(lvChainGrid());
+    var addBtn = h('button', { class: 'small', onclick: function () { lvAddMenu(addBtn); } }, '+ Add block');
+    var chainNote = h('div', { class: 'row chainnote' }, addBtn,
+      h('span', { class: 'muted small grow' }, lvParts().split ? 'Tap ⑂ or ⑃ for the split and the merge' : 'Hold a block and drag it onto another to swap them'));
     var fs = h('div', { class: 'fsstrip' });
     for (var n = 1; n <= 5; n++) {
       var on = slots.filter(function (x) { return lvIsBlock(x) && x.fs === n; });
@@ -1313,7 +1311,7 @@
     var sel = L.sel != null ? lvSlot(L.sel) : null;
     if (sel && lvIsBlock(sel)) add(page, lvInspector(sel));
     else if (sel && sel.kind >= 0 && sel.kind <= 3) add(page, lvNodeInspector(sel));
-    else add(page, h('p', { class: 'muted small lvhint' }, 'Tap a block to edit it · + adds a block · hold a block to drag it'));
+    else add(page, h('p', { class: 'muted small lvhint' }, 'Tap a block to edit it · tap it twice to turn it on or off'));
     if (L.picker) add(page, pickerSheet());
     add(page, catalogCard());
   }
@@ -1338,8 +1336,8 @@
     var rowPos = lvSlots().filter(function (q) { return q.row === x.row && (q.kind === 6 || q.kind === 7 || q.kind === 8); });
     var at = rowPos.indexOf(x);
     var actions = h('div', { class: 'factions' },
-      h('button', { disabled: at <= 0, title: 'Move one place to the left', onclick: function () { lvDrop(x.slot, rowPos[at - 1].slot); } }, '◀'),
-      h('button', { disabled: at < 0 || at >= rowPos.length - 1, title: 'Move one place to the right', onclick: function () { lvDrop(x.slot, rowPos[at + 1].slot); } }, '▶'),
+      h('button', { disabled: !lvStepTarget(x, -1), title: 'Move left', onclick: function () { var t = lvStepTarget(x, -1); if (t) lvDrop(x.slot, t.slot); } }, '◀'),
+      h('button', { disabled: !lvStepTarget(x, 1), title: 'Move right', onclick: function () { var t = lvStepTarget(x, 1); if (t) lvDrop(x.slot, t.slot); } }, '▶'),
       lvFsButton(x),
       other >= 0 ? h('button', { onclick: function () { L.undo = []; lvSwapKeep(x.slot, other, paired ? x.paired : -1); } }, m.variant === 'Mono' ? 'Make stereo' : 'Make mono') : null,
       h('button', { onclick: function () { lvToPath(x, x.row ? 0 : 1); } }, 'To path ' + (x.row ? 'A' : 'B')),
@@ -1480,55 +1478,103 @@
    * and the wires showing where the signal splits off and where it joins again. Every place has its
    * own column, so a block on B sits under the A place it runs beside.
    */
-  function lvChainGrid(node, posOf, split) {
-    var showB = split || L.showB;
-    var grid = h('div', { class: 'cgrid' + (showB ? ' two' : '') });
-    var col = function (x) { return x.row ? x.index - (L.p.dsps[0].splitIndex || 10) : x.index; }; // 1..8
-    function put(el, row, c) { el.style.gridRow = row; el.style.gridColumn = c; el.dataset.r = row; el.dataset.c = c; grid.appendChild(el); return el; }
-    if (node(0)) put(lvNodeTile(node(0), 'IN'), 1, 1);
-    posOf(0).forEach(function (x) { put(lvTile(x), 1, col(x) + 1); });
-    if (node(1)) put(lvNodeTile(node(1), 'OUT'), 1, 10);
-    if (showB) posOf(1).forEach(function (x) { put(lvTile(x), 2, col(x) + 1); });
-    // where the split and the merge sit along A: the pedal's own columns once split, else the ends
+  /**
+   * The chain in its parts, as the signal runs: blocks before the split, the two parallel paths, and the
+   * blocks after the merge. Empty places are left out, so the blocks get the room.
+   */
+  function lvParts() {
+    var slots = lvSlots(), dsp = L.p.dsps[0];
+    var node = function (k) { return slots.filter(function (x) { return x.kind === k; })[0]; };
+    var pos = function (row) { return slots.filter(function (x) { return x.row === row && (x.kind === 6 || x.kind === 7 || x.kind === 8); }); };
+    var split = !!(dsp.split || pos(1).some(lvIsBlock));
     var sn = node(2), mn = node(3);
-    var sc = split && sn && sn.col ? sn.col : 0, mc = split && mn && mn.col ? mn.col : 9;
-    var marks = [];
-    if (showB) {
-      marks.push(h('button', { class: 'wnode split' + (L.sel === (sn && sn.slot) ? ' sel' : '') + (split ? '' : ' idle'), title: 'Split', disabled: !split || !sn,
-        onclick: function () { if (sn) { L.sel = sn.slot; L.picker = null; render(); } } }, '⑂'));
-      marks.push(h('button', { class: 'wnode merge' + (L.sel === (mn && mn.slot) ? ' sel' : '') + (split ? '' : ' idle'), title: 'Merge', disabled: !split || !mn,
-        onclick: function () { if (mn) { L.sel = mn.slot; L.picker = null; render(); } } }, '⑃'));
-      marks.forEach(function (m) { grid.appendChild(m); });
+    var sc = split && sn && sn.col ? sn.col : 0, mc = split && mn && mn.col ? mn.col : 8;
+    var colA = function (x) { return x.index; };
+    var seg = function (x) { // which part a place on path A belongs to
+      if (!split) return 'a';
+      var c = colA(x); return c <= sc ? 'pre' : c > mc ? 'post' : 'a';
+    };
+    var P = { split: split, sn: sn, mn: mn, input: node(0), output: node(1), pre: [], a: [], b: [], post: [], free: { pre: [], a: [], b: [], post: [] } };
+    pos(0).forEach(function (x) { (lvIsBlock(x) ? P[seg(x)] : P.free[seg(x)]).push(x); });
+    pos(1).forEach(function (x) { (lvIsBlock(x) ? P.b : P.free.b).push(x); });
+    P.seg = function (x) { return x.row ? 'b' : seg(x); };
+    return P;
+  }
+  /** A free place at the end of a part (or anywhere in it). */
+  function lvFreeIn(P, part) {
+    var blocks = P[part], free = P.free[part];
+    var last = blocks.length ? blocks[blocks.length - 1].index : -1;
+    return free.filter(function (f) { return f.index > last; })[0] || free[0] || null;
+  }
+  /** Where ◀ / ▶ takes a block: the next block (they swap) or the next free place in another part. */
+  function lvStepTarget(x, dir) {
+    var P = lvParts(), here = P.seg(x);
+    var row = lvSlots().filter(function (q) { return q.row === x.row && (q.kind === 6 || q.kind === 7 || q.kind === 8); });
+    var i = row.indexOf(x);
+    for (var j = i + dir; j >= 0 && j < row.length; j += dir) {
+      var q = row[j];
+      if (lvIsBlock(q) || P.seg(q) !== here) return q;
     }
-    grid.__wire = function () { drawWires(grid, showB, split, sc, mc, marks); };
+    return null;
+  }
+  /** "+ Add block": the places a new block can go. */
+  function lvAddMenu(btn) {
+    var P = lvParts(), items = [];
+    function place(text, part) { var f = lvFreeIn(P, part); if (f) items.push([text, function () { L.sel = null; openPicker('add', f.slot); }]); }
+    if (P.split) { place('Before the split', 'pre'); place('On path A', 'a'); place('On path B', 'b'); place('After the merge', 'post'); }
+    else { place('At the end of the chain', 'a'); place('On a parallel path B (splits the signal)', 'b'); }
+    if (!items.length) { toast('The chain is full. Remove a block first.', 'err'); return; }
+    popMenu(btn, items);
+  }
+
+  function lvChainGrid() {
+    var P = lvParts(), split = P.split;
+    var cols = [], cells = [];
+    function col(w) { cols.push(w); return cols.length; }
+    function put(el, c, r, cls) { el.style.gridColumn = c; el.style.gridRow = r; el.dataset.c = c; el.dataset.r = r; if (cls) el.classList.add(cls); cells.push(el); return el; }
+    if (P.input) put(lvNodeTile(P.input, 'IN'), col('io'), 1);
+    P.pre.forEach(function (x) { put(lvTile(x), col('b'), 1); });
+    var fork = null, merge = null;
+    if (split) fork = put(lvForkNode(P.sn, '⑂', 'Split'), col('n'), 1, 'fork');
+    var lane = Math.max(P.a.length, split ? P.b.length : 0, 1), first = cols.length + 1;
+    for (var k = 0; k < lane; k++) col('b');
+    P.a.forEach(function (x, k) { put(lvTile(x), first + k, 1); });
+    if (split) P.b.forEach(function (x, k) { put(lvTile(x), first + k, 2); });
+    if (!P.a.length && !P.pre.length && !P.post.length && !P.b.length)
+      put(h('button', { class: 'chainempty', onclick: function (e) { lvAddMenu(e.currentTarget); } }, '+ Add a block'), first, 1);
+    if (split) merge = put(lvForkNode(P.mn, '⑃', 'Merge'), col('n'), 1, 'merge');
+    P.post.forEach(function (x) { put(lvTile(x), col('b'), 1); });
+    if (P.output) put(lvNodeTile(P.output, 'OUT'), col('io'), 1);
+    var nb = cols.filter(function (w) { return w === 'b'; }).length;
+    var grid = h('div', { class: 'cgrid' + (split ? ' two' : '') + (nb <= 4 ? ' roomy' : '') });
+    grid.style.gridTemplateColumns = cols.map(function (w) { return w === 'io' ? '24px' : w === 'n' ? '26px' : 'minmax(0, 1fr)'; }).join(' ');
+    grid.style.setProperty('--cols', cols.filter(function (w) { return w === 'b'; }).length);
+    cells.forEach(function (c) { grid.appendChild(c); });
+    if (split) grid.appendChild(h('span', { class: 'lanetag', style: 'grid-column:' + first + ';grid-row:2' }));
+    grid.__wire = function () { drawWires(grid, fork, merge); };
     setTimeout(grid.__wire, 0);
     return grid;
   }
-  /** Draws the signal's wires behind the tiles, and puts the split and merge where the paths part and meet. */
-  function drawWires(grid, showB, split, sc, mc, marks) {
+  function lvForkNode(x, sym, name) {
+    return h('button', { class: 'wnode' + (x && L.sel === x.slot ? ' sel' : ''), title: name, disabled: !x,
+      onclick: function () { if (x) { L.sel = x.slot; L.picker = null; render(); } } }, sym);
+  }
+  /** The wires behind the tiles: path A straight through, path B down from the split and back up at the merge. */
+  function drawWires(grid, fork, merge) {
     if (!grid.isConnected) return;
     var old = grid.querySelector('svg.wires'); if (old) old.remove();
-    var NS = 'http://www.w3.org/2000/svg', W = grid.scrollWidth, H = grid.scrollHeight;
-    var svg = document.createElementNS(NS, 'svg'); svg.setAttribute('class', 'wires'); svg.setAttribute('width', W); svg.setAttribute('height', H);
-    var g0 = grid.getBoundingClientRect();
-    function cellX(c, side) { // the x of column c's left (0) / right (1) edge, from a tile in it
-      var t = grid.querySelector('[data-c="' + c + '"]'); if (!t) return null;
-      var r = t.getBoundingClientRect(); return (side ? r.right : r.left) - g0.left;
-    }
-    var rowY = function (row) { var t = grid.querySelector('[data-r="' + row + '"]'); if (!t) return 0; var r = t.getBoundingClientRect(); return r.top - g0.top + r.height / 2; };
-    var ya = rowY(1), yb = rowY(2);
-    var x0 = cellX(1, 1) || 0, x1 = cellX(10, 0) || W;
+    var NS = 'http://www.w3.org/2000/svg', g0 = grid.getBoundingClientRect();
+    var svg = document.createElementNS(NS, 'svg'); svg.setAttribute('class', 'wires');
+    svg.setAttribute('width', grid.scrollWidth); svg.setAttribute('height', grid.scrollHeight);
+    function mid(el) { var r = el.getBoundingClientRect(); return { x: r.left - g0.left + r.width / 2, y: r.top - g0.top + r.height / 2 }; }
     function line(d, cls) { var p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); p.setAttribute('class', cls); svg.appendChild(p); }
-    line('M' + x0 + ' ' + ya + 'H' + x1, 'wa');
-    if (showB) {
-      // the split sits in the gap after column sc (after IN when 0), the merge in the gap before column mc+1
-      var sx = sc > 0 ? ((cellX(sc + 1, 1) || x0) + (cellX(sc + 2, 0) || x1)) / 2 : (x0 + (cellX(2, 0) || x0)) / 2;
-      var mx = mc < 9 ? ((cellX(mc, 1) || x0) + (cellX(mc + 1, 0) || x1)) / 2 : ((cellX(9, 1) || x1) + x1) / 2;
-      if (!split) { sx = (x0 + (cellX(2, 0) || x0)) / 2; mx = ((cellX(9, 1) || x1) + x1) / 2; }
-      var r = 8;
-      line('M' + sx + ' ' + ya + 'V' + (yb - r) + 'Q' + sx + ' ' + yb + ' ' + (sx + r) + ' ' + yb + 'H' + (mx - r) + 'Q' + mx + ' ' + yb + ' ' + mx + ' ' + (yb - r) + 'V' + ya, 'wb' + (split ? '' : ' idle'));
-      if (marks[0]) { marks[0].style.left = sx + 'px'; marks[0].style.top = ((ya + yb) / 2) + 'px'; }
-      if (marks[1]) { marks[1].style.left = mx + 'px'; marks[1].style.top = ((ya + yb) / 2) + 'px'; }
+    var ends = grid.querySelectorAll('.tile.io');
+    var a = ends.length ? mid(ends[0]) : { x: 0, y: 30 }, z = ends.length > 1 ? mid(ends[ends.length - 1]) : { x: grid.scrollWidth, y: a.y };
+    line('M' + a.x + ' ' + a.y + 'H' + z.x, 'wa');
+    if (fork && merge) {
+      var f = mid(fork), m = mid(merge), bt = grid.querySelector('[data-r="2"]') || grid.querySelector('.lanetag');
+      var yb = bt ? mid(bt).y : f.y + 60, r = 10;
+      line('M' + f.x + ' ' + f.y + 'V' + (yb - r) + 'Q' + f.x + ' ' + yb + ' ' + (f.x + r) + ' ' + yb + 'H' + (m.x - r) + 'Q' + m.x + ' ' + yb + ' ' + m.x + ' ' + (yb - r) + 'V' + m.y, 'wb');
     }
     grid.insertBefore(svg, grid.firstChild);
   }
@@ -1609,10 +1655,10 @@
     var b = lvSlots().filter(function (x) { return x.row === 1 && lvIsBlock(x); });
     var free = lvSlots().filter(function (x) { return x.row === 0 && x.kind === 8; });
     if (b.length > free.length) { toast('Path A has room for ' + free.length + ' more block' + (free.length === 1 ? '' : 's') + '. Remove some first.', 'err'); return; }
-    if (!b.length) { L.showB = false; render(); return; }
+    if (!b.length) { render(); return; }
     L.busy = true; L.undo = []; L.sel = null; lvRefresh();
     try { for (var i = 0; i < b.length; i++) if (!await lv('move', { src: b[i].slot, dst: free[i].slot })) break; }
-    finally { L.busy = false; L.showB = false; lvRefresh(); }
+    finally { L.busy = false; lvRefresh(); }
   }
   /** Moves a block to the first free place on the other path. */
   async function lvToPath(x, row) {
@@ -1732,8 +1778,8 @@
     var rowPos = lvSlots().filter(function (q) { return q.row === x.row && (q.kind === 6 || q.kind === 7 || q.kind === 8); });
     var at = rowPos.indexOf(x);
     add(card, h('div', { class: 'row iacts' },
-      h('button', { disabled: at <= 0, title: 'Move one place to the left', onclick: function () { lvDrop(x.slot, rowPos[at - 1].slot); } }, '◀ Move'),
-      h('button', { disabled: at < 0 || at >= rowPos.length - 1, title: 'Move one place to the right', onclick: function () { lvDrop(x.slot, rowPos[at + 1].slot); } }, 'Move ▶')));
+      h('button', { disabled: !lvStepTarget(x, -1), title: 'Move left', onclick: function () { var t = lvStepTarget(x, -1); if (t) lvDrop(x.slot, t.slot); } }, '◀ Move'),
+      h('button', { disabled: !lvStepTarget(x, 1), title: 'Move right', onclick: function () { var t = lvStepTarget(x, 1); if (t) lvDrop(x.slot, t.slot); } }, 'Move ▶')));
     add(card, h('div', { class: 'row', style: 'margin-top:8px;gap:12px' },
       h('div', { class: 'seg small' }, ['A', 'B'].map(function (r, i) {
         return h('button', { class: x.row === i ? 'on' : '', title: 'Path ' + r, onclick: function () { if (x.row !== i) lvToPath(x, i); } }, 'Path ' + r);
