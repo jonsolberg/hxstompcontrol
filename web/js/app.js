@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.4.2';
+  var VERSION = '0.4.3';
   var PF = window.HXPlatform, HLX = window.HLX, CC = window.HXMidiMap.CC;
 
   // ------------------------------------------------------------------ settings (kept in the browser)
@@ -1276,7 +1276,12 @@
         return h('button', { class: L.p.snapshot === i ? 'on' : '', onclick: function () { L.undo = []; lv('snapshot', { index: i }, { render: true, dirty: false }); } }, n || ('Snapshot ' + (i + 1)));
       }))));
 
-    if (lvNarrow()) { add(page, lvFlow()); if (L.picker) add(page, pickerSheet()); add(page, catalogCard()); setTimeout(function () { lvFocusBar(); }, 0); return; }
+    // One picture of the chain, left to right like the pedal and HX Edit, and one place to edit the
+    // chosen block under it. On a phone the block's values are chips with a wide control at the bottom.
+    setTimeout(function () {
+      lvFocusBar();
+      var t = document.querySelector('.chaintiles .tile.sel'); if (t) t.scrollIntoView({ inline: 'center', block: 'nearest' });
+    }, 0);
     // the chain, as tiles, and the footswitches under it
     var slots = lvSlots(), dsp = L.p.dsps[0], chain = h('div', { class: 'chaintiles' });
     var node = function (k) { return slots.filter(function (x) { return x.kind === k; })[0]; };
@@ -1289,9 +1294,9 @@
         split && node(2) ? lvNodeTile(node(2), '⑂') : h('span', { class: 'tile io ghostnode' }, '⑂'),
         posOf(1).map(lvTile),
         split && node(3) ? lvNodeTile(node(3), '⑃') : h('span', { class: 'tile io ghostnode' }, '⑃')));
-      if (!split) chain.appendChild(h('p', { class: 'muted small', style: 'margin:0 0 0 18px' }, 'Drag a block onto path B, or tap + there, to split the signal into two parallel paths.'));
-    } else chain.appendChild(h('div', { class: 'row', style: 'margin-left:18px' },
-      h('button', { class: 'small', onclick: function () { L.showB = true; render(); } }, '⑂ Parallel path B…')));
+    }
+    var chainNote = split ? null : L.showB ? h('p', { class: 'muted small', style: 'margin:4px 0 0' }, 'Drag a block onto path B, or tap + there, to split the signal into two parallel paths.')
+      : h('div', { class: 'row', style: 'margin-top:4px' }, h('button', { class: 'small', onclick: function () { L.showB = true; render(); } }, '⑂ Parallel path B…'));
     var fs = h('div', { class: 'fsstrip' });
     for (var n = 1; n <= 5; n++) {
       var on = slots.filter(function (x) { return lvIsBlock(x) && x.fs === n; });
@@ -1302,123 +1307,39 @@
           return h('button', { class: x.on === false ? 'off' : '', onclick: function () { L.sel = x.slot; L.picker = null; render(); } }, x.label || m.name);
         }) : h('span', { class: 'muted' }, '—')));
     }
-    add(page, h('div', { class: 'card lvchain' }, chain, fs));
+    add(page, h('div', { class: 'card lvchain' }, chain, chainNote, fs));
 
     // the selected block, like HX Edit's inspector
     var sel = L.sel != null ? lvSlot(L.sel) : null;
     if (sel && lvIsBlock(sel)) add(page, lvInspector(sel));
     else if (sel && sel.kind >= 0 && sel.kind <= 3) add(page, lvNodeInspector(sel));
-    else add(page, h('p', { class: 'muted small lvhint' }, 'Tap a block to edit it · double-tap to turn it on or off · + adds a block · hold and drag to move or swap'));
+    else add(page, h('p', { class: 'muted small lvhint' }, 'Tap a block to edit it · + adds a block · hold a block to drag it'));
     if (L.picker) add(page, pickerSheet());
     add(page, catalogCard());
   }
 
-  // ================================================================ the editor on a phone: a list you work in
+  // ================================================================ the editor on a phone
   //
-  // A phone is held upright and used with a thumb, so the chain becomes a vertical list, top to bottom
-  // in signal order. Each block is a full-width row: its on/off switch on the left, a grip on the right
-  // to drag it to another place, and a tap on the name opens its settings right there under it.
-  // Parameters are chips; tapping one brings up a wide control at the bottom of the screen, where the
-  // whole width of the phone is the travel – no small knob to hit.
+  // The chain stays left to right, like the pedal. The chosen block's values are chips; tapping one
+  // brings up a wide control at the bottom of the screen, where the whole width of the phone is the
+  // travel – no small knob to hit.
   function lvNarrow() { return window.innerWidth < 760; }
 
-  function lvFlow() {
-    var slots = lvSlots(), dsp = L.p.dsps[0], card = h('div', { class: 'card flow' });
-    var node = function (k) { return slots.filter(function (x) { return x.kind === k; })[0]; };
-    var posOf = function (row) { return slots.filter(function (x) { return x.row === row && (x.kind === 6 || x.kind === 7 || x.kind === 8); }); };
-    var split = dsp.split || posOf(1).some(lvIsBlock);
-    var showB = split || L.showB;
-    // a run of empty places at the end of a path shows as one "+": it's where a new block goes
-    function rows(list, compact) {
-      var last = list.length; while (last > 0 && list[last - 1].kind === 8) last--;
-      var shown = list.slice(0, Math.min(list.length, last + 1));
-      return shown.map(function (x) { return x.kind === 8 ? lvFlowEmpty(x, compact) : lvFlowRow(x, compact); });
-    }
-    add(card, node(0) ? lvFlowNode(node(0), 'Input', inputText(node(0))) : null);
-    if (!showB) {
-      add(card, h('div', { class: 'fpath' }, rows(posOf(0), false)));
-      add(card, h('button', { class: 'faddb', onclick: function () { L.showB = true; render(); } }, '⑂ Add a parallel path B'));
-    } else {
-      // Where the split and merge sit along path A (their columns), when the pedal has said; before the
-      // split and after the merge the signal is one path, in between it runs as A and B side by side.
-      var sn = node(2), mn = node(3);
-      var sc = split && sn && sn.col ? sn.col : 0, mc = split && mn && mn.col ? mn.col : 99;
-      var a = posOf(0);
-      var before = a.filter(function (x) { return x.index < sc; }), after = a.filter(function (x) { return x.index >= mc; });
-      var midA = a.filter(function (x) { return x.index >= sc && x.index < mc; });
-      add(card, h('div', { class: 'fpath' }, rows(before, false)));
-      add(card, sn && split ? lvFlowNode(sn, '⑂ Split', splitText(sn)) : h('div', { class: 'fnode ghost' }, h('div', { class: 'fnodehead' }, h('b', null, '⑂ Split'), h('span', { class: 'muted' }, 'starts when path B has a block'))));
-      add(card, h('div', { class: 'fcols' },
-        h('div', { class: 'fcol a' }, h('div', { class: 'fpl' }, 'A'), rows(midA, true)),
-        h('div', { class: 'fcol b' }, h('div', { class: 'fpl' }, 'B'), rows(posOf(1), true))));
-      // a block opened in one of the two narrow columns gets its settings across the full width
-      var open = L.sel != null ? lvSlot(L.sel) : null;
-      if (open && lvIsBlock(open) && (open.row === 1 || midA.indexOf(open) >= 0)) {
-        var om = LV.Catalog.model(open.model);
-        add(card, h('div', { class: 'fdetail', style: '--bc:' + om.color },
-          h('div', { class: 'row nowrap' },
-            h('button', { class: 'fpwr' + (open.on !== false ? ' lit' : ''), onclick: function () { lvBypass(open, open.on === false); } }, '⏻'),
-            h('div', { class: 'grow' }, h('div', { class: 'fcat' }, 'Path ' + (open.row ? 'B' : 'A') + ' · ' + (om.catName || 'Block')), h('div', { class: 'fmn' }, om.name)),
-            h('button', { class: 'icon', title: 'Close', onclick: function () { lvOpen(open.slot); } }, '✕')),
-          lvFlowBody(open, om)));
-      }
-      add(card, mn && split ? lvFlowNode(mn, '⑃ Merge', 'A and B levels and pan') : h('div', { class: 'fnode ghost' }, h('div', { class: 'fnodehead' }, h('b', null, '⑃ Merge'), h('span', { class: 'muted' }, ''))));
-      add(card, h('div', { class: 'fpath' }, rows(after, false)));
-      if (!split) add(card, h('p', { class: 'muted small', style: 'margin:0 0 6px' }, 'Drag a block into column B, or tap + there, to split the signal.'));
-    }
-    add(card, node(1) ? lvFlowNode(node(1), 'Output', outputText(node(1))) : null);
-    // footswitches at a glance
-    var fs = h('div', { class: 'fsstrip' });
-    for (var n = 1; n <= 5; n++) {
-      var on = slots.filter(function (x) { return lvIsBlock(x) && x.fs === n; });
-      if (!on.length && n > 3) continue;
-      fs.appendChild(h('span', { class: 'fsx', style: '--fc:' + ((CFG.fs[n - 1] || {}).color || '#888') }, h('b', null, 'FS' + n),
-        on.length ? on.map(function (x) { return h('button', { class: x.on === false ? 'off' : '', onclick: function () { lvOpen(x.slot); } }, x.label || LV.Catalog.model(x.model).name); })
-          : h('span', { class: 'muted' }, '—')));
-    }
-    add(card, fs);
-    return card;
-  }
   function inputText(x) { return ({ 1: 'Main L/R', 4: 'Return L/R', 6: 'USB 5/6' })[x.source] || 'Input'; }
   function outputText(x) { var p = x.params || []; return p[1] ? fmtDb(p[1][1]) + (p[0] ? ' · ' + fmtPan(p[0][1]) : '') : 'Output'; }
   function splitText(x) { return (splitTypes().filter(function (t) { return t.index === x.model; })[0] || { name: 'Split' }).name; }
   function lvOpen(slot) { L.sel = L.sel === slot ? null : slot; L.focus = null; L.picker = null; render();
     if (L.sel != null) setTimeout(function () { var r = document.querySelector('.frow.open'); if (r) r.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 60); }
 
-  function lvFlowNode(x, title, text) {
-    var open = L.sel === x.slot;
-    return h('div', { class: 'fnode' + (open ? ' open' : '') },
-      h('button', { class: 'fnodehead', onclick: function () { lvOpen(x.slot); } }, h('b', null, title), h('span', { class: 'muted' }, text), h('span', { class: 'chev' }, open ? '▴' : '▾')),
-      open ? lvNodeBody(x) : null);
-  }
-  function lvNodeBody(x) {
-    var el = lvNodeInspector(x);
-    el.classList.remove('card'); el.classList.add('fbody');
-    var hd = el.querySelector('.ihead'); if (hd) hd.remove();
-    return el;
-  }
-  function lvFlowEmpty(x, compact) {
-    return h('button', { class: 'fempty' + (compact ? ' c' : '') + (L.picker && L.picker.slot === x.slot ? ' sel' : ''), 'data-drop': x.slot, onclick: function () { L.sel = null; openPicker('add', x.slot); } }, compact ? '+' : '+ Add a block');
-  }
-  function lvFlowRow(x, compact) {
-    var m = LV.Catalog.model(x.model), open = L.sel === x.slot, on = x.on !== false;
-    var grip = h('span', { class: 'fgrip', title: 'Drag to move' }, '⋮⋮');
-    var head = h('div', { class: 'frowhead' },
-      h('button', { class: 'fpwr' + (on ? ' lit' : ''), title: on ? 'Turn off' : 'Turn on', onclick: function () { lvBypass(x, !on); } }, '⏻'),
-      h('button', { class: 'fname', onclick: function () { lvOpen(x.slot); } },
-        h('span', { class: 'fcat' }, compact ? (x.fs ? 'FS' + x.fs : '') || (m.catName || '').slice(0, 10) : (x.kind === 7 ? 'Looper' : m.catName || 'Block') + (x.fs ? ' · FS' + x.fs : '')),
-        h('span', { class: 'fmn' }, x.label || m.name)),
-      grip);
-    var row = h('div', { class: 'frow' + (compact ? ' c' : '') + (open ? ' open' : '') + (on ? '' : ' off'), style: '--bc:' + m.color, 'data-drop': x.slot }, head,
-      open && !compact ? lvFlowBody(x, m) : null);
-    return dragChip(row, function (t) { lvDrop(x.slot, +t.dataset.drop); }, grip);
-  }
   function lvFlowBody(x, m) {
     var body = h('div', { class: 'fbody' });
     var paired = x.paired != null, showCab = paired && L.cabTab;
     var other = m.variant ? LV.Catalog.indexOf(m.base + (m.variant === 'Mono' ? 'Stereo' : 'Mono')) : -1;
+    var rowPos = lvSlots().filter(function (q) { return q.row === x.row && (q.kind === 6 || q.kind === 7 || q.kind === 8); });
+    var at = rowPos.indexOf(x);
     var actions = h('div', { class: 'factions' },
-      x.kind === 6 ? h('button', { onclick: function () { openPicker('swap', x.slot); } }, '⇄ Model') : null,
+      h('button', { disabled: at <= 0, title: 'Move one place to the left', onclick: function () { lvDrop(x.slot, rowPos[at - 1].slot); } }, '◀'),
+      h('button', { disabled: at < 0 || at >= rowPos.length - 1, title: 'Move one place to the right', onclick: function () { lvDrop(x.slot, rowPos[at + 1].slot); } }, '▶'),
       lvFsButton(x),
       other >= 0 ? h('button', { onclick: function () { L.undo = []; lvSwapKeep(x.slot, other, paired ? x.paired : -1); } }, m.variant === 'Mono' ? 'Make stereo' : 'Make mono') : null,
       h('button', { onclick: function () { lvToPath(x, x.row ? 0 : 1); } }, 'To path ' + (x.row ? 'A' : 'B')),
@@ -1714,6 +1635,18 @@
   }
 
   function lvInspector(x) {
+    if (lvNarrow()) {
+      // a phone: the block's name, then one row of actions, then its values
+      var nm = LV.Catalog.model(x.model), on = x.on !== false;
+      return h('div', { class: 'card insp', id: 'blockCard', style: '--bc:' + nm.color },
+        h('div', { class: 'row nowrap ihead' },
+          h('button', { class: 'fpwr' + (on ? ' lit' : ''), title: on ? 'Turn off' : 'Turn on', onclick: function () { lvBypass(x, !on); } }, '⏻'),
+          h('button', { class: 'model grow', disabled: x.kind !== 6, title: 'Change the model', onclick: function () { openPicker('swap', x.slot); } },
+            h('span', { class: 'cat' }, (nm.catName || 'Block') + (nm.variant ? ' · ' + nm.variant : '') + ' · path ' + (x.row ? 'B' : 'A')),
+            h('span', { class: 'mn' }, nm.name, x.kind === 6 ? ' ▾' : '')),
+          h('button', { class: 'icon', title: 'Close', onclick: function () { L.sel = null; L.focus = null; render(); } }, '✕')),
+        lvFlowBody(x, nm));
+    }
     var m = LV.Catalog.model(x.model), paired = x.paired != null;
     if (!paired) L.cabTab = false;
     var showCab = paired && L.cabTab;

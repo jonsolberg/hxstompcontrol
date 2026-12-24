@@ -629,3 +629,7 @@ body.hasfocus #main { padding-bottom: 170px; }
 .fnode.ghost { opacity: .55; }
 .fdetail { border: 1px solid var(--bc); border-left: 6px solid var(--bc); border-radius: 12px; padding: 8px 8px 4px; margin: 0 0 6px; background: var(--panel); }
 .fdetail .fbody { padding: 8px 0 8px; }
+@media (max-width: 759px) {
+  .chaintiles .tile { flex-basis: 54px; width: 54px; height: 54px; }
+  .chaintiles .tile.io { height: 54px; }
+}
