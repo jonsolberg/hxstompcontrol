@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.6.41';
+  var VERSION = '0.6.42';
   var PF = window.HXPlatform, HLX = window.HLX, CC = window.HXMidiMap.CC;
 
   // ------------------------------------------------------------------ settings (kept in the browser)
@@ -361,17 +361,17 @@
       [[83, '⏻', 'switch'], [147, 'DC IN', 'dc'], [221, 'USB', 'usb'],
         [322, 'RIGHT', ''], [432, 'L/MONO', ''], [552, 'RIGHT', ''], [672, 'L/MONO', ''], [800, 'FS 4/5', '']].map(function (j) {
         // seen from above only the 1/4" jacks stick out; USB, DC IN and the power switch are flush, so they only get their label
-        return [j[2] ? null : at(j[0], -7, h('span', { class: 'jack' })), at(j[0], -33, h('span', { class: 'jlabel' }, j[1]))];
+        return [j[2] ? null : at(j[0], -5, h('span', { class: 'jack' })), at(j[0], -33, h('span', { class: 'jlabel' }, j[1]))];
       }),
       at(377, -50, h('span', { class: 'jlabel grp' }, 'OUTPUT')), at(612, -50, h('span', { class: 'jlabel grp' }, 'INPUT')),
       at(800, -50, h('span', { class: 'jlabel grp' }, 'EXP 1/2')),
       // left side, back to front: MIDI IN, MIDI OUT/THRU, PHONES
       [[282, 'MIDI IN', 'din'], [390, 'MIDI OUT/THRU', 'din'], [505, 'PHONES', '']].map(function (j) {
-        return [j[2] === 'din' ? null : at(-7, j[0], h('span', { class: 'jack side' })), at(-32, j[0], h('span', { class: 'jlabel vert' }, j[1]))];
+        return [j[2] === 'din' ? null : at(-4, j[0], h('span', { class: 'jack side' })), at(-32, j[0], h('span', { class: 'jlabel vert' }, j[1]))];
       }),
       // right side, back to front: RETURN/AUX IN RIGHT and L/MONO, SEND (stereo)
       [[264, 'RETURN R'], [389, 'RETURN L/MONO'], [515, 'SEND']].map(function (j) {
-        return [at(927, j[0], h('span', { class: 'jack side right' })), at(952, j[0], h('span', { class: 'jlabel vert' }, j[1]))];
+        return [at(924, j[0], h('span', { class: 'jack side right' })), at(952, j[0], h('span', { class: 'jlabel vert' }, j[1]))];
       }),
       // tap an edge for a drawing of its jacks, as in the manual
       at(460, -22, h('button', { class: 'jzone top', title: 'The jacks on the back', onclick: function () { jackSheet('back'); } })),

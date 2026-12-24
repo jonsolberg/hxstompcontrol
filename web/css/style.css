@@ -1164,16 +1164,21 @@ nav.tabs::-webkit-scrollbar { display: none; }
 .jackface .jfknobtop { fill: #2a2c30; }
 .jackface .jftext.big { font-size: 11px; }
 
-/* 0.6.41 the 1/4" jacks from above, as on the photo: a flat, wide black spacer on the chassis edge, and on it the hex nut
-   edge-on: a black-rimmed slab with rounded ends showing two silver faces. The side jacks are the same part turned a quarter. */
-.hxpanel .jack, .hxpanel .jack.side, .hxpanel .jack.side.right { width: 64px; height: 18px; background: none; box-shadow: none; border-radius: 0; z-index: 1; }
+/* 0.6.42 the 1/4" jacks from above, measured on a sharp photo: a thin, flat black spacer a bit wider than the nut, with a
+   light edge, and on it the nut edge-on: a low, bright silver slab with rounded ends. On the sides only a thin sliver shows. */
+.hxpanel .jack, .hxpanel .jack.side, .hxpanel .jack.side.right { width: 69px; height: 12px; background: none; box-shadow: none; border-radius: 0; z-index: 1; }
+.hxpanel .jack.side, .hxpanel .jack.side.right { width: 44px; height: 8px; }
 .hxpanel .jack.side { transform: translate(-50%, -50%) rotate(-90deg); }
 .hxpanel .jack.side.right { transform: translate(-50%, -50%) rotate(90deg); }
 .hxpanel .jack::before, .hxpanel .jack.side::before, .hxpanel .jack.side.right::before {
-  content: ''; position: absolute; left: 0; right: 0; top: auto; bottom: 0; width: auto; height: 6px; clip-path: none;
-  border-radius: 2px; background: linear-gradient(180deg, #2b2d31, #0b0c0e 60%); box-shadow: inset 0 1px 0 rgba(255,255,255,.12); }
+  content: ''; position: absolute; left: 0; right: 0; top: auto; bottom: 0; width: auto; height: 4px; clip-path: none;
+  border-radius: 1px; background: #0b0c0e; box-shadow: inset 0 1px 0 #6b6e73; }
 .hxpanel .jack::after, .hxpanel .jack.side::after, .hxpanel .jack.side.right::after {
-  content: ''; position: absolute; left: 8px; right: 8px; top: auto; bottom: 5px; width: auto; height: 12px; box-sizing: border-box;
-  border: 2px solid #0a0a0b; border-radius: 6px 6px 2px 2px;
-  background: linear-gradient(90deg, #7f8388 0%, #c3c6ca 22%, #9fa3a8 52%, #26282c 55% 58%, #e6e8eb 61%, #fbfbfc 78%, #b3b7bc 100%);
-  box-shadow: none; }
+  content: ''; position: absolute; left: 6px; right: 6px; top: auto; bottom: 3px; width: auto; height: 8px; box-sizing: border-box;
+  border: 1px solid #141518; border-radius: 4px 4px 2px 2px;
+  background: linear-gradient(180deg, #ffffff 0%, #eef0f1 40%, #c4c7cb 75%, #6e7176 100%); box-shadow: none; }
+.hxpanel .jack.side::before, .hxpanel .jack.side.right::before { height: 3px; }
+.hxpanel .jack.side::after, .hxpanel .jack.side.right::after { left: 5px; right: 5px; bottom: 2px; height: 6px; }
+.hxpanel .jack::after, .hxpanel .jack.side::after, .hxpanel .jack.side.right::after {
+  background: linear-gradient(180deg, rgba(255,255,255,0) 0 50%, rgba(55,58,63,.6) 100%),
+    linear-gradient(90deg, #e9ebed 0%, #ffffff 26%, #9ea2a7 34%, #f2f3f4 44%, #c3c6ca 60%, #ffffff 70%, #a6aaae 86%, #dfe1e4 100%); }
