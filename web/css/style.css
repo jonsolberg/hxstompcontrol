@@ -1117,3 +1117,17 @@ nav.tabs::-webkit-scrollbar { display: none; }
 .jackface .jfdinface { fill: #0f1012; stroke: #2a2c30; stroke-width: 1; }
 .jackface .jfdinnotch { fill: #16171a; stroke: #2a2c30; stroke-width: .8; }
 .jackface .jfdinhole { fill: #000; stroke: #3d3f44; stroke-width: .8; }
+
+/* 0.6.30 each 1/4" jack from above: a small bevelled black plastic spacer against the chassis, then a silver nut */
+.hxpanel .jack, .hxpanel .jack.side, .hxpanel .jack.side.right { background: none; box-shadow: none; border-radius: 0; }
+.hxpanel .jack { width: 38px; height: 30px; }
+.hxpanel .jack::before, .hxpanel .jack::after { content: ''; position: absolute; }
+.hxpanel .jack::before { left: 0; right: 0; bottom: 6px; height: 8px; background: linear-gradient(180deg, #2a2c30, #0d0e10); clip-path: polygon(14% 0, 86% 0, 100% 100%, 0 100%); }
+.hxpanel .jack::after { left: 8px; right: 8px; bottom: 14px; height: 10px; border-radius: 1px;
+  background: linear-gradient(90deg, #7b7f85 0 20%, #dfe1e4 20% 34%, #f6f7f8 34% 64%, #b2b6bb 64% 80%, #7b7f85 80%); box-shadow: 0 0 0 1px #55585e; }
+.hxpanel .jack.side { width: 30px; height: 38px; }
+.hxpanel .jack.side::before { top: 0; bottom: 0; left: auto; right: 6px; width: 8px; height: auto; background: linear-gradient(90deg, #2a2c30, #0d0e10); clip-path: polygon(0 14%, 100% 0, 100% 100%, 0 86%); }
+.hxpanel .jack.side::after { top: 8px; bottom: 8px; left: auto; right: 14px; width: 10px; height: auto;
+  background: linear-gradient(180deg, #7b7f85 0 20%, #dfe1e4 20% 34%, #f6f7f8 34% 64%, #b2b6bb 64% 80%, #7b7f85 80%); }
+.hxpanel .jack.side.right::before { right: auto; left: 6px; background: linear-gradient(270deg, #2a2c30, #0d0e10); clip-path: polygon(0 0, 100% 14%, 100% 86%, 0 100%); }
+.hxpanel .jack.side.right::after { right: auto; left: 14px; }

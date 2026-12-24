@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.6.29';
+  var VERSION = '0.6.30';
   var PF = window.HXPlatform, HLX = window.HLX, CC = window.HXMidiMap.CC;
 
   // ------------------------------------------------------------------ settings (kept in the browser)
@@ -359,24 +359,24 @@
       // jacks along the top edge
       // the top edge, left to right as seen from the front (the manual shows it from behind)
       [[70, '⏻', 'switch'], [125, 'DC IN', 'dc'], [190, 'USB', 'usb'],
-        [330, 'RIGHT', ''], [425, 'L/MONO', ''], [565, 'RIGHT', ''], [660, 'L/MONO', ''], [800, 'FS 4/5', '']].map(function (j) {
+        [322, 'RIGHT', ''], [432, 'L/MONO', ''], [542, 'RIGHT', ''], [652, 'L/MONO', ''], [762, 'FS 4/5', '']].map(function (j) {
         // seen from above only the 1/4" jacks stick out; USB, DC IN and the power switch are flush, so they only get their label
         return [j[2] ? null : at(j[0], 5, h('span', { class: 'jack' })), at(j[0], -14, h('span', { class: 'jlabel' }, j[1]))];
       }),
-      at(377, -32, h('span', { class: 'jlabel grp' }, 'OUTPUT')), at(612, -32, h('span', { class: 'jlabel grp' }, 'INPUT')),
-      at(800, -32, h('span', { class: 'jlabel grp' }, 'EXP 1/2')),
+      at(377, -32, h('span', { class: 'jlabel grp' }, 'OUTPUT')), at(597, -32, h('span', { class: 'jlabel grp' }, 'INPUT')),
+      at(762, -32, h('span', { class: 'jlabel grp' }, 'EXP 1/2')),
       // left side, back to front: MIDI IN, MIDI OUT/THRU, PHONES
-      [[105, 'MIDI IN', 'din'], [190, 'MIDI OUT/THRU', 'din'], [330, 'PHONES', '']].map(function (j) {
-        return [j[2] === 'din' ? null : at(5, j[0], h('span', { class: 'jack side' })), at(-14, j[0], h('span', { class: 'jlabel vert' }, j[1]))];
+      [[150, 'MIDI IN', 'din'], [270, 'MIDI OUT/THRU', 'din'], [486, 'PHONES', '']].map(function (j) {
+        return [j[2] === 'din' ? null : at(-5, j[0], h('span', { class: 'jack side' })), at(-28, j[0], h('span', { class: 'jlabel vert' }, j[1]))];
       }),
       // right side, back to front: RETURN/AUX IN RIGHT and L/MONO, SEND (stereo)
-      [[105, 'RETURN R'], [215, 'RETURN L/MONO'], [330, 'SEND']].map(function (j) {
-        return [at(915, j[0], h('span', { class: 'jack side right' })), at(934, j[0], h('span', { class: 'jlabel vert' }, j[1]))];
+      [[243, 'RETURN R'], [354, 'RETURN L/MONO'], [465, 'SEND']].map(function (j) {
+        return [at(925, j[0], h('span', { class: 'jack side right' })), at(948, j[0], h('span', { class: 'jlabel vert' }, j[1]))];
       }),
       // tap an edge for a drawing of its jacks, as in the manual
       at(460, -12, h('button', { class: 'jzone top', title: 'The jacks on the back', onclick: function () { jackSheet('back'); } })),
-      at(-6, 220, h('button', { class: 'jzone side', title: 'The jacks on the left side', onclick: function () { jackSheet('left'); } })),
-      at(926, 220, h('button', { class: 'jzone side', title: 'The jacks on the right side', onclick: function () { jackSheet('right'); } })),
+      at(-6, 300, h('button', { class: 'jzone side', title: 'The jacks on the left side', onclick: function () { jackSheet('left'); } })),
+      at(926, 300, h('button', { class: 'jzone side', title: 'The jacks on the right side', onclick: function () { jackSheet('right'); } })),
       // the screen
       at(275, 175, h('div', { class: 'bezel' }, lcd)),
       // VIEW / ACTION with the upper knob, PAGE with the lower knob
@@ -472,7 +472,7 @@
     return k;
   }
   function fitPanel(wrap, panel) {
-    var W = 920, H = 660, TOP = 46, SIDE = 28;   // room for the jack labels above and at the sides
+    var W = 920, H = 660, TOP = 46, SIDE = 42;   // room for the jack labels above and at the sides
     var s = Math.min(1, (wrap.clientWidth || W) / (W + 2 * SIDE));
     panel.style.transform = 'scale(' + s + ')';
     panel.style.top = Math.round(TOP * s) + 'px';
