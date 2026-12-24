@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.6.27';
+  var VERSION = '0.6.28';
   var PF = window.HXPlatform, HLX = window.HLX, CC = window.HXMidiMap.CC;
 
   // ------------------------------------------------------------------ settings (kept in the browser)
@@ -358,7 +358,7 @@
     var panel = h('div', { class: 'hxpanel' + (conn ? '' : ' off') },
       // jacks along the top edge
       // the top edge, left to right as seen from the front (the manual shows it from behind)
-      [[190, 'USB', 'usb'],
+      [[70, '⏻', 'switch'], [125, 'DC IN', 'dc'], [190, 'USB', 'usb'],
         [330, 'RIGHT', ''], [425, 'L/MONO', ''], [565, 'RIGHT', ''], [660, 'L/MONO', ''], [800, 'FS 4/5', '']].map(function (j) {
         return [at(j[0], 5, h('span', { class: 'jack ' + j[2] })), at(j[0], -14, h('span', { class: 'jlabel' }, j[1]))];
       }),
@@ -372,6 +372,10 @@
       [[105, 'RETURN R'], [215, 'RETURN L/MONO'], [330, 'SEND']].map(function (j) {
         return [at(915, j[0], h('span', { class: 'jack side right' })), at(934, j[0], h('span', { class: 'jlabel vert' }, j[1]))];
       }),
+      // tap an edge for a drawing of its jacks, as in the manual
+      at(460, -12, h('button', { class: 'jzone top', title: 'The jacks on the back', onclick: function () { jackSheet('back'); } })),
+      at(-6, 220, h('button', { class: 'jzone side', title: 'The jacks on the left side', onclick: function () { jackSheet('left'); } })),
+      at(926, 220, h('button', { class: 'jzone side', title: 'The jacks on the right side', onclick: function () { jackSheet('right'); } })),
       // the screen
       at(275, 175, h('div', { class: 'bezel' }, lcd)),
       // VIEW / ACTION with the upper knob, PAGE with the lower knob
@@ -536,6 +540,46 @@
     })(k);
     return h('div', { class: 'card' }, h('h3', { style: 'margin:0 0 8px' }, 'Extra footswitches (HXtra)'), row,
       h('p', { class: 'muted small', style: 'margin:6px 0 0' }, 'Long presses on the pedal. Put a block on one with its FS button in the editor.'));
+  }
+  /** The jacks of one edge, drawn face-on as the manual shows them, with what goes where. */
+  var JACKS = {
+    back: { title: 'Back (seen from behind)', groups: [[1, 'EXP 1/2', 'FS 4/5'], [2, 'INPUT', ''], [2, 'OUTPUT', 'BAL/UNBAL']],
+      items: [['jack', 'EXP 1/2 · FS 4/5', 'An expression pedal or a momentary footswitch. Two of them with a Y cable.'],
+        ['jack', 'INPUT L/MONO', 'Your guitar. Use L/MONO alone for mono.'], ['jack', 'INPUT RIGHT', 'The right side of a stereo source.'],
+        ['jack', 'OUTPUT L/MONO', 'To an amp, FRFR speaker or mixer. L/MONO alone for mono.'], ['jack', 'OUTPUT RIGHT', 'The right side in stereo.'],
+        ['usb', 'USB', 'To this phone or a computer: editing, MIDI and USB audio.'], ['dc', 'DC IN 9V 3A', 'The supplied power supply.'], ['switch', 'POWER', 'On and off.']] },
+    left: { title: 'Left side', items: [['din', 'MIDI IN', 'From a MIDI controller.'], ['din', 'MIDI OUT/THRU', 'To other MIDI gear.'], ['jack', 'PHONES', 'Headphones; the VOLUME knob sets the level.']] },
+    right: { title: 'Right side', items: [['jack', 'SEND', 'Stereo TRS send: an effects loop, or two with a Y cable, or 4-cable method.'],
+      ['jack', 'RETURN/AUX IN L/MONO', 'Back from the loop, or an aux source.'], ['jack', 'RETURN/AUX IN RIGHT', 'The right side of a stereo return.']] }
+  };
+  function jackSheet(side) {
+    var d = JACKS[side], NS = 'http://www.w3.org/2000/svg', n = d.items.length, W = 40 + n * 76, H = 120;
+    function el(t, a, txt) { var e = document.createElementNS(NS, t); Object.keys(a).forEach(function (k) { e.setAttribute(k, a[k]); }); if (txt) e.textContent = txt; return e; }
+    var svg = el('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'jackface' });
+    svg.style.maxWidth = Math.round(W * 1.15) + 'px';
+    svg.appendChild(el('rect', { x: 2, y: 2, width: W - 4, height: H - 4, rx: 10, class: 'jfpanel' }));
+    var x0 = 20 + 38;
+    d.items.forEach(function (it, k) {
+      var cx = x0 + k * 76, cy = 70;
+      if (it[0] === 'jack') { svg.appendChild(el('circle', { cx: cx, cy: cy, r: 19, class: 'jfnut' })); svg.appendChild(el('circle', { cx: cx, cy: cy, r: 8, class: 'jfhole' })); }
+      else if (it[0] === 'din') { svg.appendChild(el('circle', { cx: cx, cy: cy, r: 21, class: 'jfnut' })); svg.appendChild(el('circle', { cx: cx, cy: cy, r: 15, class: 'jfhole' }));
+        [-60, -30, 0, 30, 60].forEach(function (a) { var r = 9, t = (a - 90) * Math.PI / 180; svg.appendChild(el('circle', { cx: cx + r * Math.cos(t), cy: cy + 2 + r * Math.sin(t), r: 1.8, class: 'jfpin' })); }); }
+      else if (it[0] === 'usb') { svg.appendChild(el('rect', { x: cx - 11, y: cy - 11, width: 22, height: 22, rx: 3, class: 'jfhole' })); svg.appendChild(el('rect', { x: cx - 6, y: cy - 5, width: 12, height: 10, rx: 1, class: 'jfnut' })); }
+      else if (it[0] === 'dc') { svg.appendChild(el('circle', { cx: cx, cy: cy, r: 12, class: 'jfhole' })); svg.appendChild(el('circle', { cx: cx, cy: cy, r: 3, class: 'jfpin' })); }
+      else { svg.appendChild(el('rect', { x: cx - 8, y: cy - 15, width: 16, height: 30, rx: 3, class: 'jfhole' })); svg.appendChild(el('rect', { x: cx - 5, y: cy - 12, width: 10, height: 12, rx: 2, class: 'jfnut' })); }
+      var words = it[1].replace('RETURN/AUX IN ', '').replace('EXP 1/2 · ', 'EXP 1/2\n').replace('INPUT ', '').replace('OUTPUT ', '').replace('DC IN 9V 3A', 'DC IN').split('\n');
+      words.forEach(function (w, j) { svg.appendChild(el('text', { x: cx, y: 36 + j * 11 - (words.length - 1) * 11, class: 'jftext' }, w)); });
+    });
+    // group names over INPUT, OUTPUT and the return pair
+    var groups = side === 'back' ? [[1, 2, 'INPUT'], [3, 4, 'OUTPUT BAL/UNBAL']] : side === 'right' ? [[1, 2, 'RETURN/AUX IN']] : side === 'left' ? [[0, 1, 'MIDI']] : [];
+    groups.forEach(function (g) { var a = x0 + g[0] * 76, b = x0 + g[1] * 76;
+      svg.appendChild(el('text', { x: (a + b) / 2, y: 14, class: 'jftext grp' }, g[2])); svg.appendChild(el('line', { x1: a - 20, y1: 19, x2: b + 20, y2: 19, class: 'jfline' })); });
+    var list = h('dl', { class: 'jacklist' });
+    d.items.forEach(function (it) { list.appendChild(h('dt', null, it[1])); list.appendChild(h('dd', null, it[2])); });
+    var tabs = h('div', { class: 'seg', style: 'margin-bottom:10px' }, ['left', 'back', 'right'].map(function (k) {
+      return h('button', { class: k === side ? 'on' : '', onclick: function () { w.remove(); jackSheet(k); } }, k === 'back' ? 'Back' : k === 'left' ? 'Left' : 'Right');
+    }));
+    var w = sheet('Jacks · ' + d.title, h('div', null, tabs, svg, list));
   }
   function looperCard() {
     var lp = function (k, fn) { return function () { fn(); S.looper.state = k; refreshLooper(); }; };
