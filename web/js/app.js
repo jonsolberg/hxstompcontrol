@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.6.15';
+  var VERSION = '0.6.16';
   var PF = window.HXPlatform, HLX = window.HLX, CC = window.HXMidiMap.CC;
 
   // ------------------------------------------------------------------ settings (kept in the browser)
@@ -415,14 +415,14 @@
         h('div', { class: 'snaplabel' }, 'Snapshot'),
         snapBtns),
 
-      looperCard(),
-
       h('div', { class: 'card tempocard' },
         h('div', { class: 'tempobox' },
           h('button', { class: 'tstep', disabled: !conn, title: 'Slower', onclick: function () { buzz(); setTempo(Math.max(30, Math.round(S.tempo) - 1)); } }, '−'),
           h('div', { class: 'tdisp', title: S.clockIn ? S.clockIn.toFixed(1) + ' BPM from the pedal' : 'Tempo' }, h('span', { class: 'beat', id: 'beat' }), h('span', { class: 'tempo', id: 'tempoTxt' }, S.tempo.toFixed(1)), h('span', { class: 'bpm' }, 'BPM')),
           h('button', { class: 'tstep', disabled: !conn, title: 'Faster', onclick: function () { buzz(); setTempo(Math.min(240, Math.round(S.tempo) + 1)); } }, '+'),
           h('button', { class: 'tapbig', id: 'tapBtn2', disabled: !conn, onclick: function () { buzz(); tap(); }, title: 'Tap tempo (CC 64)' }, ico('tap'), 'TAP'))),
+
+      looperCard(),
 
       h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'Expression pedals'),
         h('div', { class: 'exps' }, [0, 1].map(function (i) { return expPedal(i, conn); })),
