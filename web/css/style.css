@@ -966,3 +966,7 @@ nav.tabs button, .pr .more, .pr .star, .bcat, .blist .pick, .popmenu button, .ti
 .knobs.krow, .krow { display: grid !important; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); overflow: visible; gap: 10px 0; flex-wrap: wrap; }
 .krow > * { max-width: none; min-width: 0; }
 .krow > .wide { grid-column: span 2; }
+/* sheets: the title row keeps clear of the first divider */
+.sheet > .bhead { margin: 0 0 12px; align-items: center; }
+.sheet > .bhead + * > :first-child { border-top: 0; }
+.browser > .bhead { margin-bottom: 4px; }

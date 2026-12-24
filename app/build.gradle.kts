@@ -13,8 +13,8 @@ android {
         applicationId = "se.jonsolberg.hxstomp"
         minSdk = 26
         targetSdk = 35
-        versionCode = 38
-        versionName = "0.6.3"
+        versionCode = 39
+        versionName = "0.6.4"
     }
 
     signingConfigs {
