@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.4.7';
+  var VERSION = '0.4.8';
   var PF = window.HXPlatform, HLX = window.HLX, CC = window.HXMidiMap.CC;
 
   // ------------------------------------------------------------------ settings (kept in the browser)
@@ -1294,7 +1294,7 @@
     chain.appendChild(lvChainGrid());
     var addBtn = h('button', { class: 'small', onclick: function () { lvAddMenu(addBtn); } }, '+ Add block');
     var chainNote = h('div', { class: 'row chainnote' }, addBtn,
-      h('span', { class: 'muted small grow' }, lvParts().split ? 'Tap ⑂ or ⑃ for the split and the merge' : 'Hold a block and drag it onto another to swap them'));
+      h('span', { class: 'muted small grow' }, lvParts().split ? 'Tap where the paths part or meet to set the split and the mix' : 'Hold a block and drag it onto another to swap them'));
     var fs = h('div', { class: 'fsstrip' });
     for (var n = 1; n <= 5; n++) {
       var on = slots.filter(function (x) { return lvIsBlock(x) && x.fs === n; });
@@ -1341,7 +1341,7 @@
       lvFsButton(x),
       other >= 0 ? h('button', { onclick: function () { L.undo = []; lvSwapKeep(x.slot, other, paired ? x.paired : -1); } }, m.variant === 'Mono' ? 'Make stereo' : 'Make mono') : null,
       h('button', { onclick: function () { lvToPath(x, x.row ? 0 : 1); } }, 'To path ' + (x.row ? 'A' : 'B')),
-      h('button', { class: 'dangerish', onclick: async function () { if (await ask('Remove ' + m.name + ' from the preset?', { ok: 'Remove', danger: true })) { L.sel = null; L.undo = []; lv('delete', { slot: x.slot }, { busy: true }); } } }, 'Remove'));
+      h('button', { class: 'dangerish', onclick: async function () { if (await ask('Remove ' + m.name + ' from the preset?', { ok: 'Remove', danger: true })) { L.sel = null; L.undo = []; lv('delete', { slot: x.slot }, { busy: true }); } }, title: 'Remove the block' }, '🗑'));
     add(body, actions);
     if (paired) add(body, h('div', { class: 'seg tabs2' },
       h('button', { class: showCab ? '' : 'on', onclick: function () { L.cabTab = false; L.focus = null; render(); } }, m.name),
@@ -1531,29 +1531,35 @@
     var P = lvParts(), split = P.split;
     var cols = [], cells = [];
     function col(w) { cols.push(w); return cols.length; }
+    function cell(x) { var m = LV.Catalog.model(x.model);
+      return h('div', { class: 'cell' + (x.on === false ? ' off' : '') + (L.sel === x.slot ? ' sel' : '') }, lvTile(x), h('span', { class: 'cap' }, x.label || m.name)); }
     function put(el, c, r, cls) { el.style.gridColumn = c; el.style.gridRow = r; el.dataset.c = c; el.dataset.r = r; if (cls) el.classList.add(cls); cells.push(el); return el; }
-    if (P.input) put(lvNodeTile(P.input, 'IN'), col('io'), 1);
-    P.pre.forEach(function (x) { put(lvTile(x), col('b'), 1); });
+    if (P.input) put(lvJack(P.input, 'IN'), col('io'), 1);
+    P.pre.forEach(function (x) { put(cell(x), col('b'), 1); });
     var fork = null, merge = null;
     if (split) fork = put(lvForkNode(P.sn, '⑂', 'Split'), col('n'), 1, 'fork');
     var lane = Math.max(P.a.length, split ? P.b.length : 0, 1), first = cols.length + 1;
     for (var k = 0; k < lane; k++) col('b');
-    P.a.forEach(function (x, k) { put(lvTile(x), first + k, 1); });
-    if (split) P.b.forEach(function (x, k) { put(lvTile(x), first + k, 2); });
+    P.a.forEach(function (x, k) { put(cell(x), first + k, 1); });
+    if (split) P.b.forEach(function (x, k) { put(cell(x), first + k, 2); });
     if (!P.a.length && !P.pre.length && !P.post.length && !P.b.length)
       put(h('button', { class: 'chainempty', onclick: function (e) { lvAddMenu(e.currentTarget); } }, '+ Add a block'), first, 1);
     if (split) merge = put(lvForkNode(P.mn, '⑃', 'Merge'), col('n'), 1, 'merge');
-    P.post.forEach(function (x) { put(lvTile(x), col('b'), 1); });
-    if (P.output) put(lvNodeTile(P.output, 'OUT'), col('io'), 1);
+    P.post.forEach(function (x) { put(cell(x), col('b'), 1); });
+    if (P.output) put(lvJack(P.output, 'OUT'), col('io'), 1);
     var nb = cols.filter(function (w) { return w === 'b'; }).length;
-    var grid = h('div', { class: 'cgrid' + (split ? ' two' : '') + (nb <= 4 ? ' roomy' : '') });
-    grid.style.gridTemplateColumns = cols.map(function (w) { return w === 'io' ? '24px' : w === 'n' ? '26px' : 'minmax(0, 1fr)'; }).join(' ');
+    var grid = h('div', { class: 'cgrid cg2' + (split ? ' two' : '') + (nb <= 4 ? ' roomy' : '') });
+    grid.style.gridTemplateColumns = cols.map(function (w) { return w === 'io' ? '24px' : w === 'n' ? '26px' : 'minmax(0, 120px)'; }).join(' ');
     grid.style.setProperty('--cols', cols.filter(function (w) { return w === 'b'; }).length);
     cells.forEach(function (c) { grid.appendChild(c); });
     if (split) grid.appendChild(h('span', { class: 'lanetag', style: 'grid-column:' + first + ';grid-row:2' }));
     grid.__wire = function () { drawWires(grid, fork, merge); };
     setTimeout(grid.__wire, 0);
     return grid;
+  }
+  function lvJack(x, text) {
+    return h('button', { class: 'jack' + (L.sel === x.slot ? ' sel' : ''), title: text === 'IN' ? 'Input' : 'Output',
+      onclick: function () { L.sel = x.slot; L.picker = null; render(); } }, text);
   }
   function lvForkNode(x, sym, name) {
     return h('button', { class: 'wnode' + (x && L.sel === x.slot ? ' sel' : ''), title: name, disabled: !x,
@@ -1568,11 +1574,11 @@
     svg.setAttribute('width', grid.scrollWidth); svg.setAttribute('height', grid.scrollHeight);
     function mid(el) { var r = el.getBoundingClientRect(); return { x: r.left - g0.left + r.width / 2, y: r.top - g0.top + r.height / 2 }; }
     function line(d, cls) { var p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); p.setAttribute('class', cls); svg.appendChild(p); }
-    var ends = grid.querySelectorAll('.tile.io');
+    var ends = grid.querySelectorAll('.jack');
     var a = ends.length ? mid(ends[0]) : { x: 0, y: 30 }, z = ends.length > 1 ? mid(ends[ends.length - 1]) : { x: grid.scrollWidth, y: a.y };
     line('M' + a.x + ' ' + a.y + 'H' + z.x, 'wa');
     if (fork && merge) {
-      var f = mid(fork), m = mid(merge), bt = grid.querySelector('[data-r="2"]') || grid.querySelector('.lanetag');
+      var f = mid(fork), m = mid(merge), bt = grid.querySelector('[data-r="2"] .tile') || grid.querySelector('.lanetag');
       var yb = bt ? mid(bt).y : f.y + 60, r = 10;
       line('M' + f.x + ' ' + f.y + 'V' + (yb - r) + 'Q' + f.x + ' ' + yb + ' ' + (f.x + r) + ' ' + yb + 'H' + (m.x - r) + 'Q' + m.x + ' ' + yb + ' ' + m.x + ' ' + (yb - r) + 'V' + m.y, 'wb');
     }
