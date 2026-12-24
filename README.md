@@ -24,9 +24,9 @@ Play and edit a **Line 6 HX Stomp** from your phone or browser over USB.
 
 ## Features
 
-- **Direct** – the pedal on screen: footswitches, knobs, presets, snapshots, tuner, looper, tempo and EXP pedals.
+- **Direct** – the pedal on screen: footswitches, knobs, presets, snapshots, tuner, looper, tempo and EXP pedals. Tap an edge of the pedal to see its jacks.
 - **Presets** – all presets by bank with names and favourites. In the app: rename, copy, move, swap and delete, also by drag and drop.
-- **Editor** – edit the preset on the pedal live (Android app): blocks, paths, controllers (EXP, footswitches, snapshots, MIDI), footswitch labels and colours, tempo, favourites (add and save). Or edit `.hlx`/`.hls` files from HX Edit.
+- **Editor** – edit the preset on the pedal live (Android app): blocks, paths, controllers (EXP, footswitches, snapshots, MIDI, a block's on/off on a MIDI CC), footswitch labels and colours, tempo, favourites (add and save). Or edit `.hlx`/`.hls` files from HX Edit.
 - **Pedal settings** (Android app) – Global Settings and Global EQ. The user IRs (upload WAV, rename, delete) are under a selected IR block in the editor.
 - **System** – the pedal's Global Settings, the app's settings and a MIDI monitor. The connection button at the top shows the pedal setup the app needs.
 - **HXtra** – with the [HXtra](https://github.com/wisemandenny/hxtra) firmware: snapshots 4–6, the extra footswitches FS6–FS10 and the NAM A2 Lite block, with .nam captures uploaded from it. Found on the pedal or set under System.
@@ -53,7 +53,7 @@ Chrome, Edge, Firefox or Opera on a computer, or the Android app. Safari and iPh
 
 ## Pedal setup
 
-In Global Settings › MIDI/Tempo: **USB MIDI** On, **MIDI Base Channel** as in the app, **MIDI PC Rx/Tx** USB or MIDI/USB,
+In Global Settings › MIDI/Tempo: **USB MIDI** On, **MIDI Base Channel** (the app reads it from the pedal), **MIDI PC Rx/Tx** USB or MIDI/USB,
 **Snapshot CC Send** On. Optional: **Rx/Tx MIDI Clock** USB. Direct mode only uses the MIDI messages in the HX Stomp Owner's Manual.
 
 ## Building

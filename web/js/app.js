@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.6.42';
+  var VERSION = '0.6.43';
   var PF = window.HXPlatform, HLX = window.HLX, CC = window.HXMidiMap.CC;
 
   // ------------------------------------------------------------------ settings (kept in the browser)
@@ -1568,7 +1568,7 @@
     chain.appendChild(lvChainGrid());
     var addBtn = h('button', { class: 'small', onclick: function () { lvAddMenu(addBtn); } }, '+ Add block');
     var chainNote = h('div', { class: 'row chainnote' }, addBtn,
-      h('span', { class: 'muted small grow' }, 'Double-tap: on/off · Hold and drag: swap'));
+      h('span', { class: 'muted small grow' }, 'Double-tap: on/off · Hold and drag: move or swap'));
     var fs = h('div', { class: 'fsstrip' });
     for (var n = 1; n <= 5; n++) {
       var on = slots.filter(function (x) { return lvIsBlock(x) && x.fs === n; });
