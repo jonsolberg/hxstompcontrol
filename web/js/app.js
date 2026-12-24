@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.6.32';
+  var VERSION = '0.6.33';
   var PF = window.HXPlatform, HLX = window.HLX, CC = window.HXMidiMap.CC;
 
   // ------------------------------------------------------------------ settings (kept in the browser)
@@ -560,7 +560,9 @@
     svg.style.maxWidth = Math.round(W * 1.15) + 'px';
     var defs = el('defs', {}), lg = el('linearGradient', { id: 'jfMetal', x1: '0', y1: '0', x2: '1', y2: '1' });
     [['0', '#eef0f2'], ['0.45', '#b4b8bd'], ['1', '#6c7076']].forEach(function (st) { lg.appendChild(el('stop', { offset: st[0], 'stop-color': st[1] })); });
-    defs.appendChild(lg); svg.appendChild(defs);
+    var rg = el('radialGradient', { id: 'jfBevel' });
+    [['0.7', '#1b1c1f'], ['0.9', '#2b2d31'], ['1', '#0d0e10']].forEach(function (st) { rg.appendChild(el('stop', { offset: st[0], 'stop-color': st[1] })); });
+    defs.appendChild(lg); defs.appendChild(rg); svg.appendChild(defs);
     svg.appendChild(el('rect', { x: 2, y: 2, width: W - 4, height: H - 4, rx: 10, class: 'jfpanel' }));
     var x0 = 20 + 38;
     d.items.forEach(function (it, k) {
@@ -568,9 +570,11 @@
       var g = el('g', { transform: 'translate(' + cx + ' ' + cy + ')' });
       function hex(r) { var pts = []; for (var q = 0; q < 6; q++) { var t = (q * 60 + 30) * Math.PI / 180; pts.push((r * Math.cos(t)).toFixed(2) + ',' + (r * Math.sin(t)).toFixed(2)); } return pts.join(' '); }
       if (it[0] === 'jack') {
-        // 1/4" jack: a hex nut on a threaded bushing, a washer, and the dark socket
-        g.appendChild(el('polygon', { points: hex(21), class: 'jfhex' }));
-        g.appendChild(el('circle', { r: 15.5, class: 'jfwasher' }));
+        // 1/4" jack: a bevelled black plastic spacer against the chassis, the silver hex nut on it, the threaded bushing, the dark socket
+        g.appendChild(el('circle', { r: 26, class: 'jfspacer' }));
+        g.appendChild(el('circle', { r: 23, class: 'jfspacertop' }));
+        g.appendChild(el('polygon', { points: hex(20), class: 'jfhex' }));
+        g.appendChild(el('circle', { r: 15, class: 'jfwasher' }));
         g.appendChild(el('circle', { r: 12, class: 'jfthread' }));
         g.appendChild(el('circle', { r: 7.5, class: 'jfhole' }));
         g.appendChild(el('path', { d: 'M-4.5 -4.5 A6.4 6.4 0 0 1 4.5 -4.5', class: 'jfglint' }));
