@@ -65,3 +65,10 @@ jobs:
             gh release create "$TAG" "$APK" HXStompControl.apk tools/Prepare-HX-model-names.cmd --target "$GITHUB_SHA" \
               --title "HX Stomp Control $VERSION" --notes "Experimental build. Needs Android 8.0+ with USB host (OTG)." --latest
           fi
+          # Keep only the newest release and its tag.
+          for t in $(gh release list --limit 200 --json tagName -q '.[].tagName'); do
+            [ "$t" = "$TAG" ] || gh release delete "$t" --yes --cleanup-tag || true
+          done
+          for t in $(git ls-remote --tags origin | sed -n 's#.*refs/tags/\([^^]*\)$#\1#p' | sort -u); do
+            [ "$t" = "$TAG" ] || git push origin --delete "$t" || true
+          done
