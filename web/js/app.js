@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.6.38';
+  var VERSION = '0.6.39';
   var PF = window.HXPlatform, HLX = window.HLX, CC = window.HXMidiMap.CC;
 
   // ------------------------------------------------------------------ settings (kept in the browser)
@@ -378,26 +378,26 @@
       at(-6, 300, h('button', { class: 'jzone side', title: 'The jacks on the left side', onclick: function () { jackSheet('left'); } })),
       at(926, 300, h('button', { class: 'jzone side', title: 'The jacks on the right side', onclick: function () { jackSheet('right'); } })),
       // the screen
-      at(284, 164, h('div', { class: 'bezel' }, lcd)),
+      at(275, 175, h('div', { class: 'bezel' }, lcd)),
       // VIEW / ACTION with the upper knob, PAGE with the lower knob
-      at(615, 95, h('div', { class: 'pill' },
+      at(610, 105, h('div', { class: 'pill' },
         hwkey('view', 'VIEW', 'Play/Edit view (CC 73)', function () { cc(CC.VIEW, 127); }),
         hwkey('action', 'ACTION', 'ACTION has no MIDI control', null))),
-      at(615, 95, bigKnob('Turn: previous/next preset (CC 72)', function (d) { stepPreset(d); })),
-      at(615, 150, h('span', { class: 'plabel bracket' }, 'SAVE')),
-      at(615, 236, h('div', { class: 'pill' },
+      at(610, 105, bigKnob('Turn: previous/next preset (CC 72)', function (d) { stepPreset(d); })),
+      at(610, 160, h('span', { class: 'plabel bracket' }, 'SAVE')),
+      at(610, 232, h('div', { class: 'pill' },
         hwkey('pl', '◀ PAGE', 'Page left (CC 81)', function () { cc(CC.PAGE, 0); }),
         hwkey('pr', 'PAGE ▶', 'Page right (CC 81)', function () { cc(CC.PAGE, 127); }))),
-      at(615, 236, bigKnob('Turn: page left/right (CC 81)', function (d) { cc(CC.PAGE, d > 0 ? 127 : 0); })),
-      at(615, 291, h('span', { class: 'plabel bracket' }, '☰')),
-      at(816, 92, h('span', { class: 'plabel' }, 'VOLUME')),
-      at(816, 160, h('div', { class: 'knob vol', title: 'The volume knob has no MIDI control' }, h('div', { class: 'k' }))),
+      at(610, 232, bigKnob('Turn: page left/right (CC 81)', function (d) { cc(CC.PAGE, d > 0 ? 127 : 0); })),
+      at(610, 287, h('span', { class: 'plabel bracket' }, '☰')),
+      at(810, 85, h('span', { class: 'plabel' }, 'VOLUME')),
+      at(810, 145, h('div', { class: 'knob vol', title: 'The volume knob has no MIDI control' }, h('div', { class: 'k' }))),
       // the three parameter knobs
-      [0, 1, 2].map(function (i) { return at([144, 280, 417][i], 352, knob('Knob ' + (i + 1), i)); }),
-      at(690, 352, h('div', { class: 'panelinfo', id: 'panelinfo' })),
+      [0, 1, 2].map(function (i) { return at(165 + i * 110, 372, knob('Knob ' + (i + 1), i)); }),
+      at(720, 372, h('div', { class: 'panelinfo', id: 'panelinfo' })),
       // the footswitch section
-      at(460, 417, h('span', { class: 'seamshade' })),
-      [0, 1, 2].map(function (i) { return at([100, 460, 820][i], 556, footswitch(i, fs[i])); }));
+      at(460, 440, h('span', { class: 'seamshade' })),
+      [0, 1, 2].map(function (i) { return at([140, 460, 780][i], 545, footswitch(i, fs[i])); }));
     var wrap = h('div', { class: 'hxwrap' }, panel);
     if (S.panelFit) { panel.style.transform = 'scale(' + S.panelFit.s + ')'; panel.style.top = S.panelFit.top; panel.style.left = S.panelFit.left; wrap.style.height = S.panelFit.h; }
     add(page, wrap);
@@ -835,12 +835,6 @@
     momentary(ring, CC.FS1 + i, i);
     return h('div', { class: 'fs' }, ring);
   }
-  /** A short line on the pedal's screen (a knob's name and value while it turns). */
-  function lcdNote(text) {
-    var l = document.querySelector('.bezel .lcd'); if (!l) return;
-    var n = l.querySelector('.lcdnote'); if (!n) { n = h('div', { class: 'lcdnote' }); l.appendChild(n); }
-    n.textContent = text; n.classList.add('on'); clearTimeout(lcdNote.t); lcdNote.t = setTimeout(function () { n.classList.remove('on'); }, 1200);
-  }
   function knob(name, i) {
     var k = h('div', { class: 'k' }), v = h('div', { class: 'v' }, String(S.knobs[i]));
     var kn = h('div', { class: 'knob', title: name + ' (CC ' + (CC.KNOB1 + i) + ') — drag up/down, double-click for the middle' }, k);
@@ -850,7 +844,7 @@
     function set(val) {
       val = Math.max(0, Math.min(127, Math.round(val)));
       if (val === S.knobs[i]) return;
-      S.knobs[i] = val; show(); lcdNote(name + '  ' + val);
+      S.knobs[i] = val; show();
       var now = performance.now();
       if (now - last > 15) { last = now; if (S.midi.connected) cc(CC.KNOB1 + i, val); }
       else { clearTimeout(el._t); el._t = setTimeout(function () { if (S.midi.connected) cc(CC.KNOB1 + i, S.knobs[i]); }, 20); }
