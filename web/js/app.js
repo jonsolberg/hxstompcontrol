@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.6.35';
+  var VERSION = '0.6.36';
   var PF = window.HXPlatform, HLX = window.HLX, CC = window.HXMidiMap.CC;
 
   // ------------------------------------------------------------------ settings (kept in the browser)
@@ -612,14 +612,13 @@
       var cx = X(e.pos[k]);
       var g = el('g', { transform: 'translate(' + cx.toFixed(1) + ' ' + cy + ')' });
       if (it[0] === 'jack') {
-        // 1/4" jack: a bevelled black plastic spacer against the chassis, the silver hex nut on it, the threaded bushing, the dark socket
+        // 1/4" jack: a bevelled black plastic spacer against the chassis and the silver hex nut on it
         g.appendChild(el('circle', { r: 26, class: 'jfspacer' }));
         g.appendChild(el('circle', { r: 23, class: 'jfspacertop' }));
+        // as on the real one: just the plain hex nut, the end of the bushing and the hole
         g.appendChild(el('polygon', { points: hex(20), class: 'jfhex' }));
-        g.appendChild(el('circle', { r: 15, class: 'jfwasher' }));
-        g.appendChild(el('circle', { r: 12, class: 'jfthread' }));
+        g.appendChild(el('circle', { r: 11.5, class: 'jfbush' }));
         g.appendChild(el('circle', { r: 7.5, class: 'jfhole' }));
-        g.appendChild(el('path', { d: 'M-4.5 -4.5 A6.4 6.4 0 0 1 4.5 -4.5', class: 'jfglint' }));
       } else if (it[0] === 'din') {
         // 5-pin DIN socket (female), all black plastic: a round body, the key notch at the top, five holes in a half circle
         g.appendChild(el('circle', { r: 22, class: 'jfdinbody' }));
