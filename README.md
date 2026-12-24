@@ -28,8 +28,7 @@ Play and edit a **Line 6 HX Stomp** from your phone or browser over USB.
 - **Presets** – all presets by bank with names and favourites. In the app: rename, copy, move, swap and delete, also by drag and drop.
 - **Editor** – edit the preset on the pedal live (Android app): blocks, paths, controllers (EXP, footswitches, snapshots, MIDI), footswitch labels and colours, tempo, favourites (add and save). Or edit `.hlx`/`.hls` files from HX Edit.
 - **Pedal settings** (Android app) – Global Settings and Global EQ. The user IRs (upload WAV, rename, delete) are under a selected IR block in the editor.
-- **MIDI** – monitor and send your own messages.
-- **System** – the pedal's Global Settings and the app's settings. The connection button at the top shows the pedal setup the app needs.
+- **System** – the pedal's Global Settings, the app's settings and a MIDI monitor. The connection button at the top shows the pedal setup the app needs.
 - **HXtra** – with the [HXtra](https://github.com/wisemandenny/hxtra) firmware: snapshots 4–6, the extra footswitches FS6–FS10 and the NAM A2 Lite block, with .nam captures uploaded from it. Found on the pedal or set under System.
 - **Demo** – add `?demo` to the address to try it without a pedal.
 

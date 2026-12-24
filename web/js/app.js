@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.6.23';
+  var VERSION = '0.6.24';
   var PF = window.HXPlatform, HLX = window.HLX, CC = window.HXMidiMap.CC;
 
   // ------------------------------------------------------------------ settings (kept in the browser)
@@ -2802,7 +2802,9 @@
   function pageMidi() {
     var pcIn = h('input', { type: 'number', min: 0, max: 127, value: S.preset || 0 });
     var ccN = h('input', { type: 'number', min: 0, max: 127, value: 69 }), ccV = h('input', { type: 'number', min: 0, max: 127, value: 0 });
-    return h('div', { class: 'page' }, notConnectedNote(),
+    return h('div', { class: 'page' },
+      h('button', { class: 'small', style: 'margin-bottom:10px', onclick: function () { setPage('system'); } }, '‹ System'),
+      notConnectedNote(),
       h('div', { class: 'card' }, h('h2', null, 'Send'),
         h('div', { class: 'sendgrid' },
           h('span', null, 'Program'), pcIn, h('span'), h('button', { disabled: !S.midi.connected, onclick: function () { selectPreset(+pcIn.value); } }, 'Send PC'),
@@ -2842,6 +2844,8 @@
       'Theme', sel('theme', [['auto', 'Like the system'], ['light', 'Light'], ['dark', 'Dark']], applyTheme),
       PF.isAndroid ? null : 'MIDI device', PF.isAndroid ? null : h('div', { class: 'row' }, sel('port', [['', 'Find the HX Stomp by itself']].concat(ports)),
         h('button', { onclick: function () { S.midi.disconnect(); connect(CFG.port); } }, 'Connect')));
+    var monitorCard = h('div', { class: 'card row nowrap' }, h('div', { class: 'grow' }, h('b', null, 'MIDI monitor'), h('div', { class: 'muted small' }, 'See what goes to and from the pedal, and send your own messages. For troubleshooting.')),
+      h('button', { class: 'small', onclick: function () { setPage('midi'); } }, 'Open'));
     add(page, h('div', { class: 'card' }, h('h2', null, 'App settings'), form,
       h('label', { class: 'switchrow', style: 'margin-top:12px' },
         h('span', { class: 'grow' }, 'Send MIDI clock', h('span', { class: 'muted small', style: 'display:block' }, 'The pedal follows the app\'s tempo when Rx MIDI Clock is USB or Auto')),
@@ -2861,6 +2865,7 @@
                 onclick: function () { f.color = c; saveSettings(); render(); } });
             })))];
       }))));
+    add(page, monitorCard);
     return page;
   }
 
@@ -2873,8 +2878,7 @@
           h('dt', null, 'Direct'), h('dd', null, 'Play the pedal from the screen: footswitches, knobs, presets, snapshots, tuner, tempo, looper and EXP pedals.'),
           h('dt', null, 'Presets'), h('dd', null, 'Tap a preset to switch to it. ⋯ or hold and drag to rename, copy, move, swap or delete.'),
           h('dt', null, 'Editor'), h('dd', null, 'Edit the preset on the pedal, live. Or open .hlx/.hls files from HX Edit under Files.'),
-          h('dt', null, 'MIDI'), h('dd', null, 'Watch what goes to and from the pedal, and send your own messages.'),
-          h('dt', null, 'System'), h('dd', null, 'The pedal\'s Global Settings and EQ, and the app\'s settings. Tap the connection button at the top for the pedal setup.'))),
+          h('dt', null, 'System'), h('dd', null, 'The pedal\'s Global Settings and EQ, the app\'s settings, and a MIDI monitor for troubleshooting. Tap the connection button at the top for the pedal setup.'))),
       h('div', { class: 'card helpcard' }, h('h2', null, 'In the editor'),
         h('ul', null,
           h('li', null, 'Tap a block to edit it, double-tap to turn it on or off.'),
@@ -2917,7 +2921,7 @@
     if (CFG.theme === 'auto') document.documentElement.removeAttribute('data-theme');
     else document.documentElement.setAttribute('data-theme', CFG.theme);
   }
-  window.hxBack = function () { if (S.page !== 'direct') { setPage('direct'); return true; } return false; };
+  window.hxBack = function () { if (S.page === 'midi') { setPage('system'); return true; } if (S.page !== 'direct') { setPage('direct'); return true; } return false; };
   window.addEventListener('beforeunload', function (e) { if (S.dirty) { e.preventDefault(); e.returnValue = ''; } });
   document.querySelectorAll('nav.tabs button').forEach(function (b) { b.addEventListener('click', function () { setPage(b.dataset.page); }); });
   $('status').addEventListener('click', statusPanel);
