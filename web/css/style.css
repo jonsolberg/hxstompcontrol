@@ -833,3 +833,44 @@ nav.tabs button, .pr .more, .pr .star, .bcat, .blist .pick, .popmenu button, .ti
 .lvbar .row > button { flex: none; }
 .lvbar .row > button.small { width: auto; min-width: var(--bh); padding: 0 9px !important; }
 .lvbar .row > button.small > svg { margin: 0; }
+
+/* ================================================================= alignment pass (0.5.3) */
+/* every card the same width and the same 12px inside; the chain card too */
+@media (max-width: 600px) { .card:has(.cgrid) { margin-left: 0; margin-right: 0; border-radius: var(--radius); border: 1px solid #000; padding: 12px; } }
+.card.lvchain { padding: 12px; }
+.lvchain .chaintiles { padding: 0; margin: 0; }
+.chainnote { margin: 12px 0 0; padding: 0; }
+.hxinsp { padding: 12px; }
+.hxinsp .fbody { padding: 0; }
+.hxinsp .factions { padding: 12px 0 0; margin: 0; }
+.hxinsp .krow { padding: 12px 0 0; margin: 12px 0 0; border-top: 1px solid var(--line); gap: 0; }
+.hxinsp .krow > * { flex: 1 0 80px; max-width: 110px; }
+
+/* blocks: clear gaps, and the selection drawn inside the block so it never touches its neighbours */
+.hxstage { gap: 12px 8px; }
+@media (max-width: 600px) { .hxstage { gap: 12px 6px; } }
+.hxstage .tile { max-width: 64px; }
+.hxstage .tile.sel { box-shadow: inset 0 0 0 2px #fff, inset 0 0 0 4px rgba(0,0,0,.55); }
+.hxstage .tile.off.sel { box-shadow: inset 0 0 0 2px #fff; }
+.hxstage .cell.sel .cap { color: #fff; font-weight: 700; }
+.hxstage .tile.dropover { box-shadow: inset 0 0 0 3px #fff; }
+
+/* model browser: two columns that start on the same line, rows of one height */
+.browser .bbody { grid-template-columns: 136px 1fr; }
+.bcats, .blist { padding: 0 !important; margin: 0; }
+.bcat { height: 46px; min-height: 46px; padding: 0 10px; border-left: 0; border-bottom: 1px solid var(--line); }
+.bcat.on { box-shadow: inset 3px 0 0 var(--bc); }
+.blist .pick { height: 46px; min-height: 46px; padding: 0 14px; border-left: 0; display: flex; align-items: center; justify-content: flex-start; }
+.blist .pick.cur { box-shadow: inset 3px 0 0 var(--bc); }
+.card.insp.hxinsp { padding: 12px; }
+.bcat { justify-content: flex-start; text-align: left; }
+.bcat.on, .bcat:focus { border-bottom: 1px solid var(--line); }
+.hxstage .cell .cap { width: 100%; text-align: center; -webkit-line-clamp: 2; }
+.hxstage .cell.sel .cap { font-weight: 600; }
+.bank.curbank { border-color: var(--line); }
+.pr { border-radius: var(--radius); }
+.pr.cur { box-shadow: inset 3px 0 0 var(--text); }
+.hxstage { justify-content: center; }
+.hxstage .tile { max-width: none; width: 100%; }
+.hxstage .cell .cap { display: block; max-height: 2.25em; overflow: hidden; text-align: center; }
+@media (min-width: 761px) { .hxstage { gap: 14px 12px; } }

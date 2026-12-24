@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.5.2';
+  var VERSION = '0.5.3';
   var PF = window.HXPlatform, HLX = window.HLX, CC = window.HXMidiMap.CC;
 
   // ------------------------------------------------------------------ settings (kept in the browser)
@@ -1577,7 +1577,7 @@
     if (P.output) put(lvJack(P.output, 'OUT'), col('io'), 1);
     var nb = cols.filter(function (w) { return w === 'b'; }).length;
     var grid = h('div', { class: 'cgrid hxstage' + (split ? ' two' : '') + (nb <= 4 ? ' roomy' : '') });
-    grid.style.gridTemplateColumns = cols.map(function (w) { return w === 'io' ? (innerWidth <= 600 ? '0px' : '24px') : w === 'n' ? (innerWidth <= 600 ? '18px' : '24px') : 'minmax(0, 1fr)'; }).join(' ');
+    grid.style.gridTemplateColumns = cols.map(function (w) { return w === 'io' ? (innerWidth <= 600 ? '0px' : '24px') : w === 'n' ? (innerWidth <= 600 ? '18px' : '24px') : 'minmax(0, 88px)'; }).join(' ');
     grid.style.setProperty('--cols', cols.filter(function (w) { return w === 'b'; }).length);
     cells.forEach(function (c) { grid.appendChild(c); });
     if (split) grid.appendChild(h('span', { class: 'lanetag', style: 'grid-column:' + first + ';grid-row:2' }));
