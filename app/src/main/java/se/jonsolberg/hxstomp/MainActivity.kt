@@ -25,6 +25,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.DocumentsContract
 import android.util.Base64
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -82,11 +83,18 @@ class MainActivity : ComponentActivity() {
     private var fileCallback: ValueCallback<Array<Uri>>? = null
     private var pendingSave: Pair<Int, ByteArray>? = null
 
-    private val openFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    /** The file pickers start in Download, where the Windows helper puts the model names zip (and most downloads land). */
+    private class OpenOneInDownloads : ActivityResultContracts.OpenDocument() {
+        override fun createIntent(context: Context, input: Array<String>): Intent = super.createIntent(context, input).putExtra(DocumentsContract.EXTRA_INITIAL_URI, DOWNLOADS)
+    }
+    private class OpenManyInDownloads : ActivityResultContracts.OpenMultipleDocuments() {
+        override fun createIntent(context: Context, input: Array<String>): Intent = super.createIntent(context, input).putExtra(DocumentsContract.EXTRA_INITIAL_URI, DOWNLOADS)
+    }
+    private val openFile = registerForActivityResult(OpenOneInDownloads()) { uri ->
         fileCallback?.onReceiveValue(if (uri != null) arrayOf(uri) else null)
         fileCallback = null
     }
-    private val openFiles = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+    private val openFiles = registerForActivityResult(OpenManyInDownloads()) { uris ->
         fileCallback?.onReceiveValue(if (uris.isNotEmpty()) uris.toTypedArray() else null)
         fileCallback = null
     }
@@ -402,10 +410,12 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val ACTION_USB_PERMISSION = "se.jonsolberg.hxstomp.USB_PERMISSION"
+        /** The Download folder, as a starting place for the file pickers. */
+        val DOWNLOADS: Uri = DocumentsContract.buildDocumentUri("com.android.providers.downloads.documents", "downloads")
         const val EXTRA_DEMO = "demo"
         const val EXTRA_PAGE = "page"
     }
 }
 
 /** The app version, shown in the web UI (kept here so no BuildConfig generation is needed). */
-object BuildConfigVersion { const val NAME = "0.6.43" }
+object BuildConfigVersion { const val NAME = "0.6.44" }

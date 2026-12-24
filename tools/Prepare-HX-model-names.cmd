@@ -60,7 +60,48 @@ Write-Host ''
 Write-Host ("Done: {0} files in" -f $files.Count) -ForegroundColor Green
 Write-Host "  $zip"
 Write-Host ''
-Write-Host 'Next: copy the zip to the phone (USB cable, Google Drive, e-mail ...),'
-Write-Host 'then in HX Stomp Control open Editor > On the pedal > Import... and pick the zip.'
-Start-Process explorer.exe "/select,`"$zip`""
+
+# Put the zip straight on the phone, if it is plugged in by USB for file transfer (MTP): into its Download folder.
+function Find-Phone {
+    $shell = New-Object -ComObject Shell.Application
+    $pc = $shell.NameSpace(17)   # This PC
+    foreach ($dev in @($pc.Items())) {
+        if (-not $dev.IsFolder -or $dev.Path -notmatch 'usb#') { continue }   # phones and other MTP devices only
+        foreach ($store in @($dev.GetFolder.Items())) {
+            if (-not $store.IsFolder) { continue }
+            $dl = @($store.GetFolder.Items()) | Where-Object { $_.IsFolder -and $_.Name -eq 'Download' } | Select-Object -First 1
+            if ($dl) { return @{ Name = $dev.Name; Folder = $dl.GetFolder } }
+        }
+    }
+    return $null
+}
+$phone = Find-Phone
+while (-not $phone) {
+    Write-Host 'No phone found. To put the zip straight on it: plug the phone in with a USB cable, unlock it'
+    Write-Host 'and choose "File transfer" in the USB notification.'
+    $a = Read-Host 'Press Enter to look again, or type S to skip'
+    if ($a -match '^[sS]') { break }
+    $phone = Find-Phone
+}
+$copied = $false
+if ($phone) {
+    Write-Host ("Copying to {0} > Download ..." -f $phone.Name)
+    $phone.Folder.CopyHere($zip, 4 + 16 + 1024)
+    # MTP copies run in the background: wait until the file shows up
+    for ($i = 0; $i -lt 60 -and -not $copied; $i++) {
+        Start-Sleep -Milliseconds 500
+        $copied = [bool](@($phone.Folder.Items()) | Where-Object { $_.Name -like 'HX Stomp model names*' })
+    }
+    if ($copied) { Write-Host 'The zip is in the phone''s Download folder.' -ForegroundColor Green }
+    else { Write-Host 'Could not see the zip on the phone. Copy it there yourself.' -ForegroundColor Yellow }
+}
+Write-Host ''
+if ($copied) {
+    Write-Host 'Next: in HX Stomp Control, tap Import the zip... (in the Model names guide, or Help > How to import them)'
+    Write-Host 'and pick "HX Stomp model names.zip" in Download.'
+} else {
+    Write-Host 'Next: copy the zip to the phone (USB cable, Google Drive, e-mail ...),'
+    Write-Host 'then in HX Stomp Control tap Import the zip... and pick it.'
+    Start-Process explorer.exe "/select,`"$zip`""
+}
 Read-Host 'Press Enter to close'

@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.6.43';
+  var VERSION = '0.6.44';
   var PF = window.HXPlatform, HLX = window.HLX, CC = window.HXMidiMap.CC;
 
   // ------------------------------------------------------------------ settings (kept in the browser)
@@ -2658,8 +2658,8 @@
       h('ol', { class: 'small' },
         h('li', null, 'On the Windows PC with HX Edit, download ', h('a', { href: 'https://github.com/jonsolberg/hxstompcontrol/releases/latest/download/Prepare-HX-model-names.cmd', target: '_blank' }, 'Prepare-HX-model-names.cmd'),
           ' and double-click it. It puts ', h('b', null, 'HX Stomp model names.zip'), ' on the desktop. (If Windows warns: More info › Run anyway.)'),
-        h('li', null, 'Copy the zip to the phone (cable, Google Drive, e-mail…).'),
-        h('li', null, 'Tap Import the zip and pick it.')),
+        h('li', null, 'If the phone is plugged into the PC with a USB cable (unlocked, set to File transfer), the helper puts the zip straight in its Download folder. Otherwise copy it there yourself (Google Drive, e-mail…).'),
+        h('li', null, 'Tap Import the zip and pick it in Download.')),
       h('p', { class: 'muted small' }, 'On a Mac, or by hand: zip Helix.sym, HelixModelDefs.bin, HelixControls.json and the .models files from HX Edit\'s resources folder.'),
       PF.isDemo ? h('p', { class: 'warn small' }, 'Importing is off in demo mode.') : null,
       h('div', { class: 'row' },
