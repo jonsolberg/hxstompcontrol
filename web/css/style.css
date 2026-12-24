@@ -993,3 +993,11 @@ details.helpcard > summary { cursor: pointer; min-height: 32px; display: flex; a
 /* 0.6.12 path names in the chain */
 .cgrid.two { padding-top: 16px; }
 .cgrid svg .lanelbl { font: 700 10px/1 var(--cond); letter-spacing: .12em; fill: var(--muted); }
+
+/* 0.6.14 connection panel */
+.statuspop { position: fixed; z-index: 950; top: calc(52px + env(safe-area-inset-top)); left: 8px; right: 8px; max-width: 440px; margin-left: auto;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; max-height: 75vh; overflow: auto; box-shadow: 0 10px 30px rgba(0,0,0,.35); }
+.statuspop .dot { width: 9px; height: 9px; border-radius: 50%; background: #8a9099; flex: none; }
+.statuspop .dot.ok { background: var(--ok); }
+.statuspop .check { margin-top: 8px; }
+a.btn { display: inline-flex; align-items: center; justify-content: center; min-height: var(--bh-s, 36px); padding: 0 14px; border: 1px solid var(--line); border-radius: 8px; color: inherit; text-decoration: none; }

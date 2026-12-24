@@ -16,7 +16,7 @@ Play and edit a **Line 6 HX Stomp** from your phone or browser over USB.
 <p align="center">
   <img src="docs/web-editor.webp" width="380" alt="Editor: signal chain, block settings and snapshots">
   <img src="docs/web-presets.webp" width="380" alt="Presets by bank">
-  <img src="docs/web-system.webp" width="380" alt="Pedal setup guide and app settings">
+  <img src="docs/web-system.webp" width="380" alt="Pedal and app settings">
   <img src="docs/phone-direct.webp" width="190" alt="Direct mode on a phone">
 </p>
 
@@ -29,7 +29,7 @@ Play and edit a **Line 6 HX Stomp** from your phone or browser over USB.
 - **Editor** – edit the preset on the pedal live (Android app): blocks, paths, controllers (EXP, footswitches, snapshots, MIDI), footswitch labels and colours, tempo, favourites (add and save). Or edit `.hlx`/`.hls` files from HX Edit.
 - **Pedal settings** (Android app) – Global Settings, Global EQ and the user IRs (upload WAV, rename, delete).
 - **MIDI** – monitor and send your own messages.
-- **System** – a checklist of the pedal settings the app needs, and the app's settings.
+- **System** – the pedal's Global Settings, IRs and the app's settings. The connection button at the top shows the pedal setup the app needs.
 - **Demo** – add `?demo` to the address to try it without a pedal.
 
 ## Model names for live editing
@@ -40,7 +40,7 @@ The pedal sends models as numbers; the names come from your own HX Edit. The app
    [Prepare-HX-model-names.cmd](https://github.com/jonsolberg/hxstompcontrol/releases/latest/download/Prepare-HX-model-names.cmd)
    and double-click it. It makes `HX Stomp model names.zip` on the desktop. (If Windows warns: *More info › Run anyway*.)
 2. Copy the zip to the phone.
-3. In the Android app: **System › Model names › Import the zip…** (also in the editor's ⋮ menu).
+3. In the app: the Model names guide opens the first time the pedal connects (or Help › How to import them). Tap **Import the zip…**
 
 On a Mac, zip `Helix.sym`, `HelixModelDefs.bin`, `HelixControls.json` and the `.models` files from
 `/Applications/Line6/HX Edit.app/Contents/Resources`.

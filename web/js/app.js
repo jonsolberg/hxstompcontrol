@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.6.13';
+  var VERSION = '0.6.14';
   var PF = window.HXPlatform, HLX = window.HLX, CC = window.HXMidiMap.CC;
 
   // ------------------------------------------------------------------ settings (kept in the browser)
@@ -259,6 +259,35 @@
       h('span', null, S.midi.connected ? S.midi.name : live ? 'Live editing' : (S.midi.available() ? 'Connect pedal' : 'No MIDI in this browser'))]);
     var sp = S.preset != null ? ' · ' + label(S.preset) : '';
     if ((S.midi.connected || live) && sp) add(b.lastChild, sp);
+  }
+  /** The panel under the connection button: what is connected, connect/disconnect, and the pedal's MIDI setup. */
+  function statusPanel() {
+    var old = $('statusPop'); if (old) { old.remove(); return; }
+    function check(ok, title, text) {
+      return h('div', { class: 'check' }, h('span', { class: 'st ' + (ok ? 'ok' : 'no') }, ok ? '✓' : '•'),
+        h('div', null, h('b', null, title), h('div', { class: 'muted small' }, text)));
+    }
+    var conn = S.midi.connected;
+    var pop = h('div', { class: 'statuspop', id: 'statusPop' },
+      h('div', { class: 'row nowrap' }, h('span', { class: 'dot' + (conn ? ' ok' : '') }),
+        h('b', { class: 'grow' }, conn ? S.midi.name : S.midi.available() ? 'Not connected' : 'No MIDI in this browser'),
+        conn ? h('button', { class: 'small', onclick: function () { S.midi.disconnect(); pop.remove(); renderStatus(); render(); } }, 'Disconnect')
+          : S.midi.available() ? h('button', { class: 'primary small', onclick: function () { pop.remove(); connect(); } }, 'Connect') : null),
+      h('p', { class: 'muted small' }, 'Set on the pedal: hold the PAGE knobs (or use HX Edit) › Global Settings › MIDI/Tempo. ✓ means the app has seen it working.'),
+      check(conn, 'USB MIDI: On', 'Page 3. MIDI over the USB cable.'),
+      check(conn, 'MIDI Base Channel: ' + CFG.ch, 'Page 1. Must match the channel under System.'),
+      check(false, 'MIDI PC Rx: USB or MIDI/USB', 'Page 3. Lets the app switch presets.'),
+      check(S.seen.pc, 'MIDI PC Tx: USB or MIDI/USB', 'Page 3. The app follows preset changes on the pedal.'),
+      check(S.seen.cc69, 'Snapshot CC Send: On', 'Page 4. The app follows snapshot changes on the pedal.'),
+      check(S.seen.clock, 'Tx MIDI Clock: USB (optional)', 'Page 2. The app shows the pedal\'s tempo.'),
+      check(false, 'Rx MIDI Clock: USB or Auto (optional)', 'Page 1. The app\'s MIDI clock sets the pedal\'s tempo.'));
+    document.body.appendChild(pop);
+    setTimeout(function () {
+      document.addEventListener('pointerdown', function off(e) {
+        if (!pop.isConnected) { document.removeEventListener('pointerdown', off, true); return; }
+        if (!pop.contains(e.target) && !$('status').contains(e.target)) { pop.remove(); document.removeEventListener('pointerdown', off, true); }
+      }, true);
+    }, 0);
   }
   async function connect(prefer) {
     try {
@@ -1068,6 +1097,8 @@
       if (!L.catLoaded) { await LV.Catalog.load(); L.catLoaded = true; }
       lvTake(await LV.Link.open());
       L.conn = true; L.dirty = false; L.err = null; L.favs = null; L.globals = null; L.irs = null;
+      // first time with a real pedal and no model names: show how to get them
+      if (!PF.isDemo && !CFG.namesGuideSeen) LV.Catalog.load().then(function () { if (!LV.Catalog.data && !$('statusPop')) modelNamesGuide(); });
       if (L.info) { S.preset = L.info.index; }
       if (!quiet) toast('Connected to the pedal for live editing');
     } catch (e) { L.err = e.message || String(e); if (!quiet) errToast(e); }
@@ -2355,25 +2386,31 @@
     } });
     document.body.appendChild(input); input.click();
   }
-  function catalogCard(full) {
-    var C = LV.Catalog, has = !!C.data;
-    // the editor only points to System, where the import lives (one place for each action)
-    if (PF.isDemo && !full) return h('p', { class: 'muted small' }, 'The demo pedal has made-up models. With a real pedal, the names come from your own HX Edit.');
-    if (has && !full) return null;
-    if (!full) return h('div', { class: 'card row nowrap' }, h('span', { class: 'grow' }, 'Model names are missing, so blocks show as numbers.'),
-      h('button', { class: 'primary small', onclick: function () { setPage('system'); } }, 'Import under System'));
-    return h('div', { class: 'card' }, h('h2', null, 'Model names'),
-      has && !PF.isDemo ? h('p', null, '✓ Imported from your HX Edit (' + C.data.syms.length + ' models).') : null,
-      h('p', null, 'The pedal sends models and settings as numbers. Their names come from your own copy of HX Edit, imported once — the app doesn\'t include any of Line 6\'s data.'),
+  /** In the editor: a note when the model names are missing, which opens the guide. */
+  function catalogCard() {
+    if (PF.isDemo) return h('p', { class: 'muted small' }, 'The demo pedal has made-up models. With a real pedal, the names come from your own HX Edit.');
+    if (LV.Catalog.data) return null;
+    return h('div', { class: 'card row nowrap' }, h('span', { class: 'grow' }, 'Model names are missing, so blocks show as numbers.'),
+      h('button', { class: 'primary small', onclick: modelNamesGuide }, 'Set up'));
+  }
+  /** How to bring in the model names from HX Edit, with the import. */
+  function modelNamesGuide() {
+    var C = LV.Catalog, has = !!C.data && !PF.isDemo;
+    CFG.namesGuideSeen = true; saveSettings();
+    var w = sheet('Model names', h('div', { class: 'guide' },
+      has ? h('p', null, '✓ Imported from your HX Edit (' + C.data.syms.length + ' models).') : null,
+      h('p', null, 'The pedal sends models as numbers. Their names come from your own HX Edit, imported once — the app has none of Line 6\'s data.'),
       h('ol', { class: 'small' },
-        h('li', null, 'On the Windows computer with HX Edit, download ', h('a', { href: 'https://github.com/jonsolberg/hxstompcontrol/releases/latest/download/Prepare-HX-model-names.cmd', target: '_blank' }, 'Prepare-HX-model-names.cmd'),
+        h('li', null, 'On the Windows PC with HX Edit, download ', h('a', { href: 'https://github.com/jonsolberg/hxstompcontrol/releases/latest/download/Prepare-HX-model-names.cmd', target: '_blank' }, 'Prepare-HX-model-names.cmd'),
           ' and double-click it. It puts ', h('b', null, 'HX Stomp model names.zip'), ' on the desktop. (If Windows warns: More info › Run anyway.)'),
         h('li', null, 'Copy the zip to the phone (cable, Google Drive, e-mail…).'),
-        h('li', null, 'Tap Import the zip… (here, under System, or in the editor\'s ⋮ menu) and pick it.')),
+        h('li', null, 'Tap Import the zip and pick it.')),
       h('p', { class: 'muted small' }, 'On a Mac, or by hand: zip Helix.sym, HelixModelDefs.bin, HelixControls.json and the .models files from HX Edit\'s resources folder.'),
-      PF.isDemo ? h('p', { class: 'warn small' }, 'In demo mode the pedal has made-up models, so importing is off. Leave the demo and connect the HX Stomp to use your own.') : null,
-      h('div', { class: 'row' }, h('button', { class: has && !PF.isDemo ? '' : 'primary', disabled: PF.isDemo, onclick: importModelNames }, has && !PF.isDemo ? 'Import again…' : 'Import the zip…'),
-        has && !PF.isDemo ? h('button', { onclick: async function () { if (await ask('Forget the imported model names?', { ok: 'Forget', danger: true })) { await C.clear(); render(); } } }, 'Forget') : null));
+      PF.isDemo ? h('p', { class: 'warn small' }, 'Importing is off in demo mode.') : null,
+      h('div', { class: 'row' },
+        h('button', { class: has ? '' : 'primary', disabled: PF.isDemo, onclick: function () { w.remove(); importModelNames(); } }, has ? 'Import again…' : 'Import the zip…'),
+        has ? h('button', { onclick: async function () { if (await ask('Forget the imported model names?', { ok: 'Forget', danger: true })) { await C.clear(); w.remove(); render(); } } }, 'Forget')
+          : h('button', { onclick: function () { w.remove(); } }, 'Later'))));
   }
 
 
@@ -2681,22 +2718,7 @@
   // ---------------------------------------------------------------- System
   function pageSystem() {
     var page = h('div', { class: 'page' });
-    function check(ok, title, text) {
-      return h('div', { class: 'check' }, h('span', { class: 'st ' + (ok ? 'ok' : 'no') }, ok ? '✓' : '•'),
-        h('div', null, h('b', null, title), h('div', { class: 'muted small' }, text)));
-    }
-    add(page, h('div', { class: 'card' }, h('h2', null, 'Pedal setup'),
-      h('p', { class: 'muted' }, 'These are set on the HX Stomp itself: press and hold the PAGE knobs (or use HX Edit) to open the menu, then Global Settings › MIDI/Tempo. A ✓ means the app has seen it working.'),
-      check(S.midi.connected, 'USB MIDI: On', 'Page 3. Lets the pedal send and receive MIDI over the USB cable.'),
-      check(S.midi.connected, 'MIDI Base Channel: ' + CFG.ch, 'Page 1. Must match the channel set below.'),
-      check(false, 'MIDI PC Rx: USB or MIDI/USB', 'Page 3. Lets the app switch presets.'),
-      check(S.seen.pc, 'MIDI PC Tx: USB or MIDI/USB', 'Page 3. The pedal tells the app when you change preset on it.'),
-      check(S.seen.cc69, 'Snapshot CC Send: On', 'Page 4. The pedal tells the app when you change snapshot on it.'),
-      check(S.seen.clock, 'Tx MIDI Clock: USB (optional)', 'Page 2. The app shows the pedal\'s tempo.'),
-      check(false, 'Rx MIDI Clock: USB or Auto (optional)', 'Page 1. Lets the app\'s MIDI clock set the pedal\'s tempo.'),
-      h('p', { class: 'muted small', style: 'margin:10px 0 0' }, 'Other global settings (inputs/outputs, footswitches, EXP pedals, displays) can only be changed on the pedal or in HX Edit.')));
-
-    if (liveAvailable()) { add(page, pedalSettingsCard()); add(page, irCard()); add(page, catalogCard(true)); }
+    if (liveAvailable()) { add(page, pedalSettingsCard()); add(page, irCard()); }
 
     function sel(key, opts, after) {
       return dropdown({ value: CFG[key], options: opts, onchange: function (v) { CFG[key] = isNaN(+v) || key === 'port' ? v : +v; saveSettings(); if (after) after(); renderStatus(); } });
@@ -2730,19 +2752,11 @@
                 onclick: function () { f.color = c; saveSettings(); render(); } });
             })))];
       }))));
-    add(page, h('div', { class: 'card' }, h('h2', null, 'About'),
-      h('p', null, 'HX Stomp Control ' + VERSION + (PF.isDemo ? ' · demo mode' : '') + (PF.isAndroid ? ' · Android app' : ' · web')),
-      h('div', { class: 'row' },
-        PF.isDemo ? h('a', { href: location.pathname }, 'Leave the demo') : h('a', { href: '?demo' }, 'Try the demo (no pedal needed)'),
-        PF.isAndroid ? h('button', { onclick: function () { var pre = $('usblog'); pre.style.display = ''; pre.textContent = PF.Pedal.log() || '(empty — use Presets › Read names from pedal first)'; } }, 'Show USB log') : null,
-        h('button', { onclick: async function () { if (await ask('Reset all app settings and preset names?', { ok: 'Reset', danger: true })) { localStorage.removeItem(KEY); location.reload(); } } }, 'Reset settings')),
-      h('pre', { id: 'usblog', class: 'mon', style: 'display:none;margin-top:10px;white-space:pre-wrap' })));
     return page;
   }
 
   // ---------------------------------------------------------------- Help
   function pageHelp() {
-    var rows = window.HXMidiMap.TABLE.map(function (r) { return h('tr', null, h('td', null, String(r[0])), h('td', null, r[1]), h('td', null, r[2])); });
     return h('div', { class: 'page' },
       h('div', { class: 'warn' }, h('b', null, 'Experimental and under development. '), 'Independent hobby project, not affiliated with Line 6 or Yamaha Guitar Group.'),
       h('div', { class: 'card helpcard' }, h('h2', null, 'Pages'),
@@ -2751,7 +2765,7 @@
           h('dt', null, 'Presets'), h('dd', null, 'Tap a preset to switch to it. ⋯ or hold and drag to rename, copy, move, swap or delete.'),
           h('dt', null, 'Editor'), h('dd', null, 'Edit the preset on the pedal, live. Or open .hlx/.hls files from HX Edit under Files.'),
           h('dt', null, 'MIDI'), h('dd', null, 'Watch what goes to and from the pedal, and send your own messages.'),
-          h('dt', null, 'System'), h('dd', null, 'Pedal setup check, the pedal\'s Global Settings and EQ, IRs, model names and the app\'s settings.'))),
+          h('dt', null, 'System'), h('dd', null, 'The pedal\'s Global Settings and EQ, IRs and the app\'s settings. Tap the connection button at the top for the pedal setup.'))),
       h('div', { class: 'card helpcard' }, h('h2', null, 'In the editor'),
         h('ul', null,
           h('li', null, 'Tap a block to edit it, double-tap to turn it on or off.'),
@@ -2759,21 +2773,33 @@
           h('li', null, 'Tap ⑂ or ⑃ for the split and the mixer.'),
           h('li', null, h('b', null, 'Controllers'), ' puts a setting on EXP 1/2, a footswitch, snapshots or MIDI.'),
           h('li', null, '⋮ has tempo, footswitch labels and colours, saving a block as a favourite, and saving the preset.'),
-          h('li', null, 'Model names come from your own HX Edit: run ', h('a', { href: 'https://github.com/jonsolberg/hxstompcontrol/releases/latest/download/Prepare-HX-model-names.cmd', target: '_blank' }, 'Prepare-HX-model-names.cmd'), ' on the PC and import the zip under System.'))),
+          h('li', null, 'Model names come from your own HX Edit. ', h('a', { href: '#', onclick: function (e) { e.preventDefault(); modelNamesGuide(); } }, 'How to import them'), '.'))),
       h('div', { class: 'card helpcard' }, h('h2', null, 'If something goes wrong'),
         h('ul', null,
           h('li', null, 'Close HX Edit while the app is connected: only one of them can talk to the pedal.'),
-          h('li', null, 'If Direct does nothing, check the setup under System (USB MIDI on, the right MIDI channel).'),
+          h('li', null, 'If Direct does nothing, tap the connection button at the top: it shows the pedal setup the app needs.'),
           h('li', null, 'If the pedal stops responding, unplug its power for a moment and connect again.'))),
-      h('details', { class: 'card helpcard' }, h('summary', null, h('b', null, 'MIDI messages Direct mode sends')),
-        h('p', { class: 'muted small' }, 'Program Change 0–125 picks a preset; these CCs do the rest, on the channel set under System.'),
-        h('table', { class: 'grid' }, h('tr', null, h('th', null, 'CC'), h('th', null, 'Values'), h('th', null, 'What it does')), rows)),
+      midiTableCard(),
       h('div', { class: 'card' }, h('h2', null, 'About'),
-        h('p', null, 'HX Stomp Control ' + VERSION + ' · © 2026 Jon Solberg. Free software under the GNU GPL v3 or later. Not affiliated with Line 6.'),
-        h('p', null, h('a', { href: 'https://github.com/jonsolberg/hxstompcontrol', target: '_blank', rel: 'noopener' }, 'Source and help on GitHub'), ' · ',
+        h('p', null, 'HX Stomp Control ' + VERSION + (PF.isDemo ? ' · demo mode' : '') + (PF.isAndroid ? ' · Android app' : ' · web') + ' · © 2026 Jon Solberg. Free software under the GNU GPL v3 or later.'),
+        h('p', null, h('a', { href: 'https://github.com/jonsolberg/hxstompcontrol', target: '_blank', rel: 'noopener' }, 'Source on GitHub'), ' · ',
           h('a', { href: 'https://jonsolberg.se:8080/', target: '_blank', rel: 'noopener' }, 'jonsolberg.se'), ' · ',
           h('a', { href: 'https://ko-fi.com/jonsolberg', target: '_blank', rel: 'noopener' }, '❤️ Support me on Ko-fi')),
+        h('div', { class: 'row' },
+          h('button', { onclick: function () { location.href = PF.isDemo ? location.pathname : '?demo'; } }, PF.isDemo ? 'Leave the demo' : 'Try the demo'),
+          PF.isAndroid ? h('button', { onclick: function () { var pre = $('usblog'); pre.style.display = ''; pre.textContent = PF.Pedal.log() || '(empty)'; } }, 'Show USB log') : null,
+          h('button', { onclick: async function () { if (await ask('Reset all app settings and preset names?', { ok: 'Reset', danger: true })) { localStorage.removeItem(KEY); location.reload(); } } }, 'Reset settings')),
+        h('pre', { id: 'usblog', class: 'mon', style: 'display:none;margin-top:10px;white-space:pre-wrap' }),
         h('p', { class: 'muted small' }, 'Line 6, HX Stomp, HX Edit and Helix are trademarks of Yamaha Guitar Group, Inc.')));
+  }
+  /** The CCs Direct mode sends, folded away behind a button. */
+  function midiTableCard() {
+    var rows = window.HXMidiMap.TABLE.map(function (r) { return h('tr', null, h('td', null, String(r[0])), h('td', null, r[1]), h('td', null, r[2])); });
+    var body = h('div', { style: 'display:none' },
+      h('p', { class: 'muted small' }, 'Program Change 0–125 picks a preset; these CCs do the rest, on the channel set under System.'),
+      h('table', { class: 'grid' }, h('tbody', null, h('tr', null, h('th', null, 'CC'), h('th', null, 'Values'), h('th', null, 'What it does')), rows)));
+    var btn = h('button', { class: 'small', onclick: function () { var open = body.style.display === 'none'; body.style.display = open ? '' : 'none'; btn.textContent = open ? 'Hide' : 'Show'; } }, 'Show');
+    return h('div', { class: 'card helpcard' }, h('div', { class: 'row nowrap' }, h('h2', { class: 'grow', style: 'margin:0' }, 'MIDI messages Direct sends'), btn), body);
   }
 
   // ------------------------------------------------------------------ start
@@ -2784,7 +2810,7 @@
   window.hxBack = function () { if (S.page !== 'direct') { setPage('direct'); return true; } return false; };
   window.addEventListener('beforeunload', function (e) { if (S.dirty) { e.preventDefault(); e.returnValue = ''; } });
   document.querySelectorAll('nav.tabs button').forEach(function (b) { b.addEventListener('click', function () { setPage(b.dataset.page); }); });
-  $('status').addEventListener('click', function () { if (!S.midi.connected) connect(); else setPage('system'); });
+  $('status').addEventListener('click', statusPanel);
   document.addEventListener('dragover', function (e) { e.preventDefault(); });
   document.addEventListener('drop', function (e) { e.preventDefault(); if (e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0], 'editor'); });
 
