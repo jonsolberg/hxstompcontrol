@@ -1069,3 +1069,8 @@ nav.tabs button.on { color: var(--text); font-weight: 700; }
 .exppedal .elbl { font: 700 7px/1 var(--cond); letter-spacing: .12em; fill: var(--muted); }
 .aboutbtns { gap: 6px; }
 .aboutbtns button { flex: 1 1 0; min-width: 0; padding: 0 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Firefox on Android drew the tab bar's scrollbar as a line under the icons */
+nav.tabs { scrollbar-width: none; }
+nav.tabs::-webkit-scrollbar { display: none; }
+@media (max-width: 760px) { nav.tabs { overflow: hidden; } }
