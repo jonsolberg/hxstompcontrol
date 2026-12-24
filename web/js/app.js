@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.4.0';
+  var VERSION = '0.4.1';
   var PF = window.HXPlatform, HLX = window.HLX, CC = window.HXMidiMap.CC;
 
   // ------------------------------------------------------------------ settings (kept in the browser)
@@ -270,6 +270,7 @@
 
   // ------------------------------------------------------------------ pages
   function setPage(p) {
+    if (p !== 'editor') { var fb = $('focusbar'); if (fb) fb.remove(); document.body.classList.remove('hasfocus'); }
     if (p === 'editor' && S.page !== 'editor' && S.live) S.live.autoVisit = true;
     S.page = p;
     document.querySelectorAll('nav.tabs button').forEach(function (b) { b.classList.toggle('on', b.dataset.page === p); });
@@ -990,7 +991,7 @@
 
 
   // ---------------------------------------------------------------- dragging blocks around (mouse, or hold then drag on a touch screen)
-  function dragChip(el, onDrop) {
+  function dragChip(el, onDrop, handle) {
     var st = null, ghost = null, over = null;
     function cleanup() {
       if (st && st.timer) clearTimeout(st.timer);
@@ -1005,6 +1006,8 @@
       ghost.style.left = (x - ghost.offsetWidth / 2) + 'px'; ghost.style.top = (y - ghost.offsetHeight / 2) + 'px';
       var sc = el.closest('.chaintiles');
       if (sc) { var r = sc.getBoundingClientRect(); if (x < r.left + 36) sc.scrollLeft -= 12; else if (x > r.right - 36) sc.scrollLeft += 12; }
+      var m = $('main');
+      if (handle && m) { var mr = m.getBoundingClientRect(); if (y < mr.top + 60) m.scrollTop -= 10; else if (y > mr.bottom - 120) m.scrollTop += 10; }
       var t = document.elementFromPoint(x, y); t = t && t.closest('[data-drop]');
       if (t === el) t = null;
       if (t !== over) { if (over) over.classList.remove('dropover'); over = t; if (over) over.classList.add('dropover'); }
@@ -1024,7 +1027,7 @@
       if (!st.on) {
         var far = Math.abs(e.clientX - st.x) + Math.abs(e.clientY - st.y) > 8;
         if (!far) return;
-        if (st.touch) { cleanup(); return; } // moving before the hold is a scroll
+        if (st.touch && !handle) { cleanup(); return; } // moving before the hold is a scroll
         begin();
       }
       st.x = e.clientX; st.y = e.clientY; place(e.clientX, e.clientY);
@@ -1037,12 +1040,14 @@
       if (target) onDrop(target);
     }
     function onCancel() { cleanup(); }
-    el.addEventListener('pointerdown', function (e) {
+    (handle || el).addEventListener('pointerdown', function (e) {
       if (e.button > 0 || st) return;
+      if (handle) e.preventDefault();
       st = { x: e.clientX, y: e.clientY, id: e.pointerId, on: false, touch: e.pointerType !== 'mouse' };
       window.addEventListener('pointermove', onMove); window.addEventListener('pointerup', onUp);
       window.addEventListener('pointercancel', onCancel); window.addEventListener('touchmove', noScroll, { passive: false });
-      if (st.touch) st.timer = setTimeout(function () { if (st && !st.on) begin(); }, 300);
+      if (handle) begin(); // the grip is only for dragging, so no hold is needed
+      else if (st.touch) st.timer = setTimeout(function () { if (st && !st.on) begin(); }, 300);
     });
     el.addEventListener('contextmenu', function (e) { e.preventDefault(); });
     return el;
@@ -1271,6 +1276,7 @@
         return h('button', { class: L.p.snapshot === i ? 'on' : '', onclick: function () { L.undo = []; lv('snapshot', { index: i }, { render: true, dirty: false }); } }, n || ('Snapshot ' + (i + 1)));
       }))));
 
+    if (lvNarrow()) { add(page, lvFlow()); if (L.picker) add(page, pickerSheet()); add(page, catalogCard()); setTimeout(function () { lvFocusBar(); }, 0); return; }
     // the chain, as tiles, and the footswitches under it
     var slots = lvSlots(), dsp = L.p.dsps[0], chain = h('div', { class: 'chaintiles' });
     var node = function (k) { return slots.filter(function (x) { return x.kind === k; })[0]; };
@@ -1305,6 +1311,220 @@
     else add(page, h('p', { class: 'muted small lvhint' }, 'Tap a block to edit it · double-tap to turn it on or off · + adds a block · hold and drag to move or swap'));
     if (L.picker) add(page, pickerSheet());
     add(page, catalogCard());
+  }
+
+  // ================================================================ the editor on a phone: a list you work in
+  //
+  // A phone is held upright and used with a thumb, so the chain becomes a vertical list, top to bottom
+  // in signal order. Each block is a full-width row: its on/off switch on the left, a grip on the right
+  // to drag it to another place, and a tap on the name opens its settings right there under it.
+  // Parameters are chips; tapping one brings up a wide control at the bottom of the screen, where the
+  // whole width of the phone is the travel – no small knob to hit.
+  function lvNarrow() { return window.innerWidth < 760; }
+
+  function lvFlow() {
+    var slots = lvSlots(), dsp = L.p.dsps[0], card = h('div', { class: 'card flow' });
+    var node = function (k) { return slots.filter(function (x) { return x.kind === k; })[0]; };
+    var posOf = function (row) { return slots.filter(function (x) { return x.row === row && (x.kind === 6 || x.kind === 7 || x.kind === 8); }); };
+    var split = dsp.split || posOf(1).some(lvIsBlock);
+    function section(row) {
+      var pos = posOf(row), out = [];
+      // empty places: a thin "+" between the blocks, as many as there are free places
+      pos.forEach(function (x) { out.push(x.kind === 8 ? lvFlowEmpty(x) : lvFlowRow(x)); });
+      return out;
+    }
+    add(card, node(0) ? lvFlowNode(node(0), 'Input', inputText(node(0))) : null);
+    if (split) add(card, node(2) ? lvFlowNode(node(2), 'Split', splitText(node(2))) : null);
+    add(card, h('div', { class: 'fpath' + (split ? ' a' : '') }, split ? h('div', { class: 'fpl' }, 'Path A') : null, section(0)));
+    if (split || L.showB) add(card, h('div', { class: 'fpath b' }, h('div', { class: 'fpl' }, 'Path B', split ? '' : ' · drag a block here to start it'), section(1)));
+    if (split) add(card, node(3) ? lvFlowNode(node(3), 'Merge', 'A and B levels and pan') : null);
+    else if (!L.showB) add(card, h('button', { class: 'faddb', onclick: function () { L.showB = true; render(); } }, '⑂ Add a parallel path B'));
+    add(card, node(1) ? lvFlowNode(node(1), 'Output', outputText(node(1))) : null);
+    // footswitches at a glance
+    var fs = h('div', { class: 'fsstrip' });
+    for (var n = 1; n <= 5; n++) {
+      var on = slots.filter(function (x) { return lvIsBlock(x) && x.fs === n; });
+      if (!on.length && n > 3) continue;
+      fs.appendChild(h('span', { class: 'fsx', style: '--fc:' + ((CFG.fs[n - 1] || {}).color || '#888') }, h('b', null, 'FS' + n),
+        on.length ? on.map(function (x) { return h('button', { class: x.on === false ? 'off' : '', onclick: function () { lvOpen(x.slot); } }, x.label || LV.Catalog.model(x.model).name); })
+          : h('span', { class: 'muted' }, '—')));
+    }
+    add(card, fs);
+    return card;
+  }
+  function inputText(x) { return ({ 1: 'Main L/R', 4: 'Return L/R', 6: 'USB 5/6' })[x.source] || 'Input'; }
+  function outputText(x) { var p = x.params || []; return p[1] ? fmtDb(p[1][1]) + (p[0] ? ' · ' + fmtPan(p[0][1]) : '') : 'Output'; }
+  function splitText(x) { return (splitTypes().filter(function (t) { return t.index === x.model; })[0] || { name: 'Split' }).name; }
+  function lvOpen(slot) { L.sel = L.sel === slot ? null : slot; L.focus = null; L.picker = null; render();
+    if (L.sel != null) setTimeout(function () { var r = document.querySelector('.frow.open'); if (r) r.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 60); }
+
+  function lvFlowNode(x, title, text) {
+    var open = L.sel === x.slot;
+    return h('div', { class: 'fnode' + (open ? ' open' : '') },
+      h('button', { class: 'fnodehead', onclick: function () { lvOpen(x.slot); } }, h('b', null, title), h('span', { class: 'muted' }, text), h('span', { class: 'chev' }, open ? '▴' : '▾')),
+      open ? lvNodeBody(x) : null);
+  }
+  function lvNodeBody(x) {
+    var el = lvNodeInspector(x);
+    el.classList.remove('card'); el.classList.add('fbody');
+    var hd = el.querySelector('.ihead'); if (hd) hd.remove();
+    return el;
+  }
+  function lvFlowEmpty(x) {
+    return h('button', { class: 'fempty' + (L.picker && L.picker.slot === x.slot ? ' sel' : ''), 'data-drop': x.slot, onclick: function () { L.sel = null; openPicker('add', x.slot); } }, '+ Add a block');
+  }
+  function lvFlowRow(x) {
+    var m = LV.Catalog.model(x.model), open = L.sel === x.slot, on = x.on !== false;
+    var grip = h('span', { class: 'fgrip', title: 'Drag to move' }, '⋮⋮');
+    var head = h('div', { class: 'frowhead' },
+      h('button', { class: 'fpwr' + (on ? ' lit' : ''), title: on ? 'Turn off' : 'Turn on', onclick: function () { lvBypass(x, !on); } }, '⏻'),
+      h('button', { class: 'fname', onclick: function () { lvOpen(x.slot); } },
+        h('span', { class: 'fcat' }, (x.kind === 7 ? 'Looper' : m.catName || 'Block') + (x.fs ? ' · FS' + x.fs : '')),
+        h('span', { class: 'fmn' }, x.label || m.name)),
+      grip);
+    var row = h('div', { class: 'frow' + (open ? ' open' : '') + (on ? '' : ' off'), style: '--bc:' + m.color, 'data-drop': x.slot }, head,
+      open ? lvFlowBody(x, m) : null);
+    return dragChip(row, function (t) { lvDrop(x.slot, +t.dataset.drop); }, grip);
+  }
+  function lvFlowBody(x, m) {
+    var body = h('div', { class: 'fbody' });
+    var paired = x.paired != null, showCab = paired && L.cabTab;
+    var other = m.variant ? LV.Catalog.indexOf(m.base + (m.variant === 'Mono' ? 'Stereo' : 'Mono')) : -1;
+    var actions = h('div', { class: 'factions' },
+      x.kind === 6 ? h('button', { onclick: function () { openPicker('swap', x.slot); } }, '⇄ Model') : null,
+      lvFsButton(x),
+      other >= 0 ? h('button', { onclick: function () { L.undo = []; lvSwapKeep(x.slot, other, paired ? x.paired : -1); } }, m.variant === 'Mono' ? 'Make stereo' : 'Make mono') : null,
+      h('button', { onclick: function () { lvToPath(x, x.row ? 0 : 1); } }, 'To path ' + (x.row ? 'A' : 'B')),
+      h('button', { class: 'dangerish', onclick: async function () { if (await ask('Remove ' + m.name + ' from the preset?', { ok: 'Remove', danger: true })) { L.sel = null; L.undo = []; lv('delete', { slot: x.slot }, { busy: true }); } } }, 'Remove'));
+    add(body, actions);
+    if (paired) add(body, h('div', { class: 'seg tabs2' },
+      h('button', { class: showCab ? '' : 'on', onclick: function () { L.cabTab = false; L.focus = null; render(); } }, m.name),
+      h('button', { class: showCab ? 'on' : '', onclick: function () { L.cabTab = true; L.focus = null; render(); } }, 'Cab: ' + LV.Catalog.model(x.paired).name)));
+    if (!LV.Catalog.data && !PF.isDemo) add(body, h('p', { class: 'muted small' }, 'Import the model names from HX Edit (at the bottom) to see what each value is.'));
+    add(body, showCab ? lvChips(x, LV.Catalog.describe(x.paired, x.pparams || []), true) : lvChips(x, LV.Catalog.describe(x.model, x.params), false));
+    return body;
+  }
+  function lvFsButton(x) {
+    var b = h('button', { onclick: function () {
+      popMenu(b, [0, 1, 2, 3, 4, 5].map(function (n) {
+        return [(n === (x.fs || 0) ? '✓ ' : '') + (n ? 'Footswitch ' + n + (n > 3 ? ' (external)' : '') : 'No footswitch'), async function () {
+          if (n === (x.fs || 0)) return;
+          L.undo = [];
+          if (x.fs) { if (!await lv('assign', { slot: x.slot, fs: x.fs, on: false })) return render(); }
+          if (n) await lv('assign', { slot: x.slot, fs: n, on: true });
+          render();
+        }];
+      }));
+    } }, x.fs ? 'FS' + x.fs + ' ▾' : 'Footswitch ▾');
+    return b;
+  }
+
+  // ---- parameters as chips, with one wide control at the bottom of the screen for the chosen one
+  /** What a parameter needs for showing and changing it, wherever it's drawn. */
+  function lvParam(x, p, paired) {
+    var id = 'lp-' + x.slot + '-' + (paired ? 1 : 0) + '-' + p.i;
+    var lo = p.min != null ? p.min : (p.t === 'f' ? 0 : Math.min(0, p.v)), hi = p.max != null ? p.max : (p.t === 'f' ? Math.max(1, p.v) : Math.max(10, p.v));
+    return {
+      id: id, p: p, lo: lo, hi: hi,
+      fmt: function (v) { return p.fmt ? p.fmt(v) : LV.display({ t: p.t, v: v, min: p.min, max: p.max, ctl: p.ctl }); },
+      set: function (v) {
+        if (p.t === 'i') v = Math.round(v);
+        if (p.t !== 'b') v = Math.min(hi, Math.max(lo, v));
+        if (v === p.v) return;
+        lvRemember({ key: id, op: 'param', args: { slot: x.slot, index: p.i, value: [p.t, p.v], paired: !!paired, extra: !!p.extra } });
+        var tv = [p.t, v]; (paired ? x.pparams : x.params)[p.i] = tv; p.v = v;
+        lvSendParam(x.slot, p.i, tv, paired, p.extra);
+        var c = document.getElementById(id); if (c && c.__show) c.__show();
+        if (L.focus && L.focus.id === id) lvFocusBar(true);
+      }
+    };
+  }
+  function lvChips(x, list, paired) {
+    var grid = h('div', { class: 'chips' });
+    list.forEach(function (p) {
+      if (!p.settable) return;
+      grid.appendChild(chipFor(p, lvParam(x, p, paired)));
+    });
+    if (!grid.firstChild) grid.appendChild(h('p', { class: 'muted small' }, 'No settings.'));
+    return grid;
+  }
+  /** One parameter chip: tap to bring up the wide control (or, for a switch, to flip it). */
+  function chipFor(p, q) {
+      var chip;
+      if (p.t === 'b') {
+        chip = h('button', { class: 'chip tog' + (p.v ? ' on' : ''), id: q.id, onclick: function () { q.set(!p.v); } },
+          h('span', { class: 'cn' }, p.name), h('span', { class: 'cv' }, p.v ? 'ON' : 'OFF'));
+        chip.__show = function () { chip.classList.toggle('on', !!p.v); chip.lastChild.textContent = p.v ? 'ON' : 'OFF'; };
+        chip.__set = function (v) { p.v = !!v; chip.__show(); };
+      } else {
+        var bar = h('i'), val = h('span', { class: 'cv' });
+        chip = h('button', { class: 'chip' + (L.focus && L.focus.id === q.id ? ' focus' : ''), id: q.id, onclick: function () {
+          L.focus = L.focus && L.focus.id === q.id ? null : { id: q.id, q: q, name: p.name };
+          document.querySelectorAll('.chip.focus').forEach(function (c) { c.classList.remove('focus'); });
+          if (L.focus) chip.classList.add('focus');
+          lvFocusBar();
+        } }, h('span', { class: 'cn' }, p.name), val, h('span', { class: 'cbar' }, bar));
+        chip.__show = function () {
+          var lab = p.ctl && p.ctl.l ? (p.ctl.l[Math.round(p.v) - (p.min != null ? p.min : 0)] || String(p.v)) : q.fmt(p.v);
+          val.textContent = lab; bar.style.width = (q.hi > q.lo ? (p.v - q.lo) / (q.hi - q.lo) * 100 : 0) + '%';
+        };
+        chip.__set = function (v) { p.v = v; chip.__show(); if (L.focus && L.focus.id === q.id) lvFocusBar(true); };
+        if (L.focus && L.focus.id === q.id) L.focus.q = q;
+      }
+      chip.__show();
+      return chip;
+  }
+  /** The wide control for the chosen parameter, along the bottom of the screen. */
+  function lvFocusBar(update) {
+    var bar = $('focusbar');
+    var f = L.focus;
+    if (!f || !f.q || S.page !== 'editor' || !document.getElementById(f.id)) { if (bar) bar.remove(); if (!f) document.body.classList.remove('hasfocus'); return; }
+    var q = f.q, p = q.p;
+    if (update && bar) { bar.__sync(); return; }
+    if (bar) bar.remove();
+    var fill = h('i'), thumb = h('b'), valBtn = h('button', { class: 'fval', title: 'Type a value' });
+    var track = h('div', { class: 'ftrack' }, fill, thumb);
+    var labels = p.ctl && p.ctl.l, base = p.min != null ? p.min : 0;
+    function sync() {
+      var fr = q.hi > q.lo ? (p.v - q.lo) / (q.hi - q.lo) : 0;
+      fill.style.width = (fr * 100) + '%'; thumb.style.left = (fr * 100) + '%';
+      valBtn.textContent = labels ? (labels[Math.round(p.v) - base] || p.v) : q.fmt(p.v);
+    }
+    // drag anywhere on the track: the whole width is the travel, and you never have to hit a small thumb
+    var drag = null;
+    track.addEventListener('pointerdown', function (e) {
+      e.preventDefault(); track.setPointerCapture(e.pointerId);
+      drag = { x: e.clientX, v: p.v, w: track.getBoundingClientRect().width };
+    });
+    track.addEventListener('pointermove', function (e) {
+      if (!drag) return;
+      q.set(drag.v + (e.clientX - drag.x) / drag.w * (q.hi - q.lo));
+    });
+    track.addEventListener('pointerup', function () { drag = null; }); track.addEventListener('pointercancel', function () { drag = null; });
+    var step = p.t === 'f' ? (q.hi - q.lo) / 100 : 1;
+    function nudge(d) { q.set(+(p.v + d * step).toFixed(6)); buzz(); }
+    function hold(btn, d) {
+      var t1, t2;
+      btn.addEventListener('pointerdown', function (e) { e.preventDefault(); nudge(d); t1 = setTimeout(function () { t2 = setInterval(function () { nudge(d); }, 70); }, 380); });
+      ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (ev) { btn.addEventListener(ev, function () { clearTimeout(t1); clearInterval(t2); }); });
+      return btn;
+    }
+    valBtn.onclick = async function () {
+      var t = await ask(p.name + ' (now ' + valBtn.textContent + ')', { input: String(valBtn.textContent).replace(/[^\d.,+-]/g, ''), ok: 'Set' });
+      if (t == null) return; var v = lvParse(p, t); if (v == null || isNaN(v)) { toast('Not a number', 'err'); return; } q.set(v);
+    };
+    bar = h('div', { class: 'focusbar', id: 'focusbar' },
+      h('div', { class: 'row nowrap' }, h('b', { class: 'grow fname2' }, p.name), valBtn,
+        p.def != null ? h('button', { class: 'small', title: 'Back to the default', onclick: function () { q.set(p.def); } }, 'Default') : null,
+        h('button', { class: 'icon', title: 'Close', onclick: function () { L.focus = null; document.querySelectorAll('.chip.focus').forEach(function (c) { c.classList.remove('focus'); }); lvFocusBar(); } }, '✕')),
+      labels ? h('select', { class: 'fsel', onchange: function () { q.set(+this.value); } }, labels.map(function (lab, k) { return h('option', { value: base + k, selected: Math.round(p.v) === base + k }, lab); }))
+        : h('div', { class: 'row nowrap', style: 'gap:8px' }, hold(h('button', { class: 'fstep' }, '−'), -1), track, hold(h('button', { class: 'fstep' }, '+'), 1)));
+    bar.__sync = sync;
+    sync();
+    var c = document.getElementById(f.id), bc = c && getComputedStyle(c).getPropertyValue('--bc');
+    if (bc) bar.style.setProperty('--bc', bc.trim());
+    document.body.appendChild(bar);
+    document.body.classList.add('hasfocus');
   }
 
   /** Input, output, split and merge: small grey tiles that open their own settings. */
@@ -1524,6 +1744,7 @@
   }
 
   function lvKnobs(x, list, paired) {
+    if (lvNarrow()) return lvChips(x, list, paired);
     var grid = h('div', { class: 'knobs' });
     list.forEach(function (p) {
       if (!p.settable) return;
@@ -1781,12 +2002,14 @@
   }
   /** A file block's settings as knobs; ranges and names from the imported HX Edit data when there is some. */
   function paramGrid(b, ctl) {
-    var grid = h('div', { class: 'knobs' });
+    var grid = h('div', { class: lvNarrow() ? 'chips' : 'knobs' });
+    if (lvNarrow()) setTimeout(function () { lvFocusBar(); }, 0);
     var cat = window.HXLive && HXLive.Catalog.data, meta = cat && (cat.meta[b['@model']] || cat.meta[String(b['@model']).replace(/(Mono|Stereo)$/, '')]) || {};
     HLX.params(b).forEach(function (k) {
       var v = b[k], c = ctl[k], m = meta[k], name = m ? m[0] : k.replace(/([a-z])([A-Z])/g, '$1 $2'), cell;
       var cc = m && m[4] && cat ? cat.ctl[m[4]] : null;
-      if (typeof v === 'boolean') cell = toggleCell(name, v, function (x) { b[k] = x; changed(); });
+      if (typeof v === 'boolean' && lvNarrow()) { var bp = { name: name, t: 'b', v: v }; cell = chipFor(bp, { id: 'fp-' + k.replace(/\W/g, '_'), p: bp, set: function (x) { bp.v = x; b[k] = x; changed(); var ch = document.getElementById('fp-' + k.replace(/\W/g, '_')); if (ch) ch.__show(); } }); }
+      else if (typeof v === 'boolean') cell = toggleCell(name, v, function (x) { b[k] = x; changed(); });
       else if (cc && cc.l) cell = listCell(name, v, cc.l, m[1] != null ? m[1] : 0, function (x) { b[k] = x; changed(); });
       else {
         var fl = HLX.isFloat(b, k);
@@ -1796,6 +2019,17 @@
           var inp = h('input', { type: 'number', class: 'knum', value: v, step: fl ? (Math.abs(v) <= 1 ? 0.01 : 0.1) : 1,
             onchange: function () { var x = +this.value; if (!isFinite(x)) return; b[k] = fl ? x : Math.round(x); changed(); } });
           cell = h('div', { class: 'kcell' }, h('div', { class: 'kbox' }, inp), h('div', { class: 'kname' }, name), h('div', { class: 'kv dim' }, ''));
+        } else if (lvNarrow()) {
+          var fp = { i: k, name: name, t: p.t, v: v, min: lo, max: hi, ctl: cc, def: m && m[5] != null ? m[5] : null };
+          var fq = { id: 'fp-' + k.replace(/\W/g, '_'), p: fp, lo: lo, hi: hi,
+            fmt: function (x) { return HXLive.display({ t: fp.t, v: x, min: lo, max: hi, ctl: cc }); },
+            set: function (x) {
+              if (!fl) x = Math.round(x); x = Math.min(hi, Math.max(lo, x));
+              if (x === fp.v) return; fp.v = x; b[k] = x; if (fl) HLX.setFloat(b, k); changed();
+              var ch = document.getElementById(fq.id); if (ch && ch.__show) ch.__show();
+              if (L.focus && L.focus.id === fq.id) lvFocusBar(true);
+            } };
+          cell = chipFor(fp, fq);
         } else cell = ctlKnob({ name: name, title: k, value: v, min: lo, max: hi, int: !fl, def: m && m[5] != null ? m[5] : null,
           fmt: function (x) { return HXLive.display({ t: p.t, v: x, min: lo, max: hi, ctl: cc }); },
           parse: function (t) { return lvParse(p, t); },
