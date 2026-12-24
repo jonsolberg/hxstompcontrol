@@ -1149,3 +1149,13 @@ nav.tabs::-webkit-scrollbar { display: none; }
   background: linear-gradient(90deg, #5d6166 0%, #9ea2a8 4%, #a4a8ae 22%, #6a6e73 25.5%, #e4e6e9 29%, #fbfbfc 42%, #fbfbfc 58%, #d4d7db 71%, #66696e 74.5%, #8f9399 78%, #8f9399 95%, #4a4e53 100%); }
 .hxpanel .jack.side::after, .hxpanel .jack.side.right::after { border-radius: 2px;
   background: linear-gradient(180deg, #5d6166 0%, #9ea2a8 4%, #a4a8ae 22%, #6a6e73 25.5%, #e4e6e9 29%, #fbfbfc 42%, #fbfbfc 58%, #d4d7db 71%, #66696e 74.5%, #8f9399 78%, #8f9399 95%, #4a4e53 100%); }
+
+/* 0.6.35 the edge views as in the manual */
+.jackface .jfedge { stroke: #000; stroke-width: 1; }
+.jackface .jfplate { fill: #222327; stroke: #000; stroke-width: 1; }
+.jackface .jfknob { fill: #17181b; stroke: #000; stroke-width: 1; }
+.jackface .jfcap { stroke: #3a3c41; stroke-width: 1; }
+.jackface .jfring { filter: saturate(.85); }
+.jackface .jffoot { fill: #0a0a0b; }
+.jackface .jfplate { stroke: #000; stroke-width: 1; }
+.jackface .jfseam { stroke: rgba(0,0,0,.6); stroke-width: 1.5; }

@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.6.34';
+  var VERSION = '0.6.35';
   var PF = window.HXPlatform, HLX = window.HLX, CC = window.HXMidiMap.CC;
 
   // ------------------------------------------------------------------ settings (kept in the browser)
@@ -553,22 +553,64 @@
     right: { title: 'Right side', items: [['jack', 'SEND', 'Stereo TRS send: an effects loop, or two with a Y cable, or 4-cable method.'],
       ['jack', 'RETURN/AUX IN L/MONO', 'Back from the loop, or an aux source.'], ['jack', 'RETURN/AUX IN RIGHT', 'The right side of a stereo return.']] }
   };
+  /**
+   * One edge of the pedal as the manual draws it: the edge's own outline, with the knobs and footswitches showing over the top,
+   * and its jacks where they really are (from the pedal drawing above: x on the back, y on the sides).
+   */
+  var EDGE = {
+    back: { len: 920, pos: [762, 652, 542, 432, 322, 190, 125, 70].map(function (x) { return 920 - x; }) },
+    left: { len: 660, pos: [150, 270, 486] },
+    right: { len: 660, pos: [465, 354, 243].map(function (y) { return 660 - y; }) }
+  };
   function jackSheet(side) {
-    var d = JACKS[side], NS = 'http://www.w3.org/2000/svg', n = d.items.length, W = 40 + n * 76, H = 120;
-    function el(t, a, txt) { var e = document.createElementNS(NS, t); Object.keys(a).forEach(function (k) { e.setAttribute(k, a[k]); }); if (txt) e.textContent = txt; return e; }
+    var d = JACKS[side], e = EDGE[side], NS = 'http://www.w3.org/2000/svg', sc = 0.6, M = 18;
+    var L = e.len * sc, W = L + 2 * M, TOP = 58, BOT = 178, H = BOT + 12, cy = 118;
+    function el(t, a, txt) { var q = document.createElementNS(NS, t); Object.keys(a).forEach(function (k) { q.setAttribute(k, a[k]); }); if (txt) q.textContent = txt; return q; }
+    function X(pos) { return M + pos * sc; }
     var svg = el('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'jackface' });
-    svg.style.maxWidth = Math.round(W * 1.15) + 'px';
+    svg.style.maxWidth = Math.round(W * 1.2) + 'px';
     var defs = el('defs', {}), lg = el('linearGradient', { id: 'jfMetal', x1: '0', y1: '0', x2: '1', y2: '1' });
     [['0', '#eef0f2'], ['0.45', '#b4b8bd'], ['1', '#6c7076']].forEach(function (st) { lg.appendChild(el('stop', { offset: st[0], 'stop-color': st[1] })); });
     var rg = el('radialGradient', { id: 'jfBevel' });
     [['0.7', '#1b1c1f'], ['0.9', '#2b2d31'], ['1', '#0d0e10']].forEach(function (st) { rg.appendChild(el('stop', { offset: st[0], 'stop-color': st[1] })); });
-    defs.appendChild(lg); defs.appendChild(rg); svg.appendChild(defs);
-    svg.appendChild(el('rect', { x: 2, y: 2, width: W - 4, height: H - 4, rx: 10, class: 'jfpanel' }));
-    var x0 = 20 + 38;
+    var cg = el('linearGradient', { id: 'jfCap', x1: '0', y1: '0', x2: '1', y2: '0' });
+    [['0', '#7b7f85'], ['0.35', '#f4f5f6'], ['0.6', '#c9ccd0'], ['1', '#6e7277']].forEach(function (st) { cg.appendChild(el('stop', { offset: st[0], 'stop-color': st[1] })); });
+    var bg = el('linearGradient', { id: 'jfBody', x1: '0', y1: '0', x2: '0', y2: '1' });
+    [['0', '#2a2b2f'], ['0.08', '#1a1b1e'], ['1', '#101113']].forEach(function (st) { bg.appendChild(el('stop', { offset: st[0], 'stop-color': st[1] })); });
+    [lg, rg, cg, bg].forEach(function (g) { defs.appendChild(g); }); svg.appendChild(defs);
+
+    // what shows over the top edge: the knobs and the footswitches (with their coloured rings)
+    var fsCols = ['#8b5cf6', '#22c55e', '#ef4444'];
+    function knob(pos, w, h0) { svg.appendChild(el('rect', { x: X(pos) - w / 2, y: TOP - h0, width: w, height: h0 + 4, rx: 4, class: 'jfknob' })); }
+    function fsw(pos, col, base) {
+      base = base || TOP;
+      svg.appendChild(el('rect', { x: X(pos) - 13, y: base - 22, width: 26, height: 22, rx: 3, fill: 'url(#jfCap)', class: 'jfcap' }));
+      svg.appendChild(el('rect', { x: X(pos) - 24, y: base - 5, width: 48, height: 5, rx: 2.5, fill: col, class: 'jfring' }));
+    }
+    var front = side === 'back' ? null : side === 'left' ? function (y) { return y; } : function (y) { return 660 - y; };
+    if (side === 'back') {
+      [104].forEach(function (p) { knob(p, 36, 16); });
+      [305].forEach(function (p) { knob(p, 46, 13); });
+      [776, 640, 503].forEach(function (p) { knob(p, 40, 18); });
+      [820, 460, 100].forEach(function (p, i) { fsw(p, fsCols[i]); });
+    } else {
+      knob(front(95), 46, 13); knob(front(165), 36, 16); knob(front(232), 46, 13); knob(front(350), 40, 18);
+    }
+    // the edge itself: the main body, and on the sides the raised footswitch plate at the front
+    svg.appendChild(el('rect', { x: M, y: TOP, width: L, height: BOT - TOP, rx: 9, fill: 'url(#jfBody)', class: 'jfedge' }));
+    if (front) {
+      var a = X(Math.min(front(417), front(660))), b = X(Math.max(front(417), front(660)));
+      // the footswitch plate stands a little higher, with its own top edge
+      svg.appendChild(el('path', { d: 'M' + a + ' ' + (TOP + 30) + ' V' + (TOP - 2) + ' Q' + a + ' ' + (TOP - 8) + ' ' + (a + 6) + ' ' + (TOP - 8) + ' H' + (b - 6) + ' Q' + b + ' ' + (TOP - 8) + ' ' + b + ' ' + (TOP - 2) + ' V' + (TOP + 30), fill: 'url(#jfBody)', class: 'jfplate' }));
+      svg.appendChild(el('line', { x1: a + 2, y1: TOP + 30, x2: b - 2, y2: TOP + 30, class: 'jfseam' }));
+      fsw(front(555), fsCols[side === 'left' ? 0 : 2], TOP - 8);
+    }
+    [M + 22, M + L - 22].forEach(function (x) { svg.appendChild(el('rect', { x: x - 16, y: BOT - 2, width: 32, height: 8, rx: 3, class: 'jffoot' })); });
+
+    function hex(r) { var pts = []; for (var q = 0; q < 6; q++) { var t = (q * 60 + 30) * Math.PI / 180; pts.push((r * Math.cos(t)).toFixed(2) + ',' + (r * Math.sin(t)).toFixed(2)); } return pts.join(' '); }
     d.items.forEach(function (it, k) {
-      var cx = x0 + k * 76, cy = 70;
-      var g = el('g', { transform: 'translate(' + cx + ' ' + cy + ')' });
-      function hex(r) { var pts = []; for (var q = 0; q < 6; q++) { var t = (q * 60 + 30) * Math.PI / 180; pts.push((r * Math.cos(t)).toFixed(2) + ',' + (r * Math.sin(t)).toFixed(2)); } return pts.join(' '); }
+      var cx = X(e.pos[k]);
+      var g = el('g', { transform: 'translate(' + cx.toFixed(1) + ' ' + cy + ')' });
       if (it[0] === 'jack') {
         // 1/4" jack: a bevelled black plastic spacer against the chassis, the silver hex nut on it, the threaded bushing, the dark socket
         g.appendChild(el('circle', { r: 26, class: 'jfspacer' }));
@@ -585,35 +627,34 @@
         g.appendChild(el('rect', { x: -2.4, y: -16.5, width: 4.8, height: 5.5, rx: 1, class: 'jfdinnotch' }));
         [180, 135, 90, 45, 0].forEach(function (a) { var t = a * Math.PI / 180; g.appendChild(el('circle', { cx: 8.5 * Math.cos(t), cy: 1 + 8.5 * Math.sin(t), r: 2, class: 'jfdinhole' })); });
       } else if (it[0] === 'usb') {
-        // USB-B: square with the top corners cut, a white tongue in the middle
         g.appendChild(el('path', { d: 'M-10 -6 L-6 -10 H6 L10 -6 V10 H-10 Z', class: 'jfusbshell' }));
         g.appendChild(el('path', { d: 'M-7.5 -4.5 L-4.5 -7.5 H4.5 L7.5 -4.5 V7.5 H-7.5 Z', class: 'jfhole' }));
         g.appendChild(el('rect', { x: -4, y: -3.5, width: 8, height: 7, rx: 0.8, class: 'jftongue' }));
       } else if (it[0] === 'dc') {
-        // DC barrel: round socket with a centre pin
         g.appendChild(el('circle', { r: 12, class: 'jfwasher' }));
         g.appendChild(el('circle', { r: 8.5, class: 'jfhole' }));
         g.appendChild(el('circle', { r: 2.6, class: 'jfpin' }));
       } else {
-        // power switch: a small black push button in a rectangular bezel
         g.appendChild(el('rect', { x: -9, y: -14, width: 18, height: 28, rx: 3, class: 'jfusbshell' }));
         g.appendChild(el('rect', { x: -6, y: -11, width: 12, height: 22, rx: 2, class: 'jfbutton' }));
         g.appendChild(el('line', { x1: -3, y1: -6, x2: 3, y2: -6, class: 'jfmark' }));
       }
       svg.appendChild(g);
-      var words = it[1].replace('RETURN/AUX IN ', '').replace('MIDI ', '').replace('EXP 1/2 · ', 'EXP 1/2\n').replace('INPUT ', '').replace('OUTPUT ', '').replace('DC IN 9V 3A', 'DC IN').split('\n');
-      words.forEach(function (w, j) { svg.appendChild(el('text', { x: cx, y: 36 + j * 11 - (words.length - 1) * 11, class: 'jftext' }, w)); });
+      // the markings printed under each jack
+      var words = it[1].replace('RETURN/AUX IN ', '').replace('MIDI ', '').replace('EXP 1/2 · ', 'EXP 1/2\n').replace('INPUT ', '').replace('OUTPUT ', '').replace('DC IN 9V 3A', 'DC IN\n9V 3A').replace('PHONES', '🎧').split('\n');
+      words.forEach(function (w, j) { svg.appendChild(el('text', { x: cx, y: cy + 42 + j * 10, class: 'jftext' }, w)); });
     });
-    // group names over INPUT, OUTPUT and the return pair
+    // group markings over INPUT, OUTPUT, MIDI and the return pair
     var groups = side === 'back' ? [[1, 2, 'INPUT'], [3, 4, 'OUTPUT BAL/UNBAL']] : side === 'right' ? [[1, 2, 'RETURN/AUX IN']] : side === 'left' ? [[0, 1, 'MIDI']] : [];
-    groups.forEach(function (g) { var a = x0 + g[0] * 76, b = x0 + g[1] * 76;
-      svg.appendChild(el('text', { x: (a + b) / 2, y: 14, class: 'jftext grp' }, g[2])); svg.appendChild(el('line', { x1: a - 20, y1: 19, x2: b + 20, y2: 19, class: 'jfline' })); });
+    groups.forEach(function (g) { var a = X(e.pos[g[0]]), b = X(e.pos[g[1]]);
+      svg.appendChild(el('text', { x: (a + b) / 2, y: TOP + 13, class: 'jftext grp' }, g[2])); svg.appendChild(el('line', { x1: a - 22, y1: TOP + 18, x2: b + 22, y2: TOP + 18, class: 'jfline' })); });
     var list = h('dl', { class: 'jacklist' });
     d.items.forEach(function (it) { list.appendChild(h('dt', null, it[1])); list.appendChild(h('dd', null, it[2])); });
     var tabs = h('div', { class: 'seg', style: 'margin-bottom:10px' }, ['left', 'back', 'right'].map(function (k) {
       return h('button', { class: k === side ? 'on' : '', onclick: function () { w.remove(); jackSheet(k); } }, k === 'back' ? 'Back' : k === 'left' ? 'Left' : 'Right');
     }));
-    var w = sheet('Jacks · ' + d.title, h('div', null, tabs, svg, list));
+    var note = h('p', { class: 'muted small', style: 'margin:0 0 8px' }, side === 'back' ? 'Seen from behind, like in the manual.' : side === 'left' ? 'Seen from the left: the back is to the left, the footswitches to the right.' : 'Seen from the right: the footswitches are to the left, the back to the right.');
+    var w = sheet('Jacks · ' + d.title, h('div', null, tabs, note, svg, list));
   }
   function looperCard() {
     var lp = function (k, fn) { return function () { fn(); S.looper.state = k; refreshLooper(); }; };
