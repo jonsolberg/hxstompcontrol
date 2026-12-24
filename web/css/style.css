@@ -649,3 +649,15 @@ body.hasfocus #main { padding-bottom: 170px; }
 .wnode.idle { border-style: dashed; opacity: .6; }
 .wnode.sel { background: var(--accent); color: var(--accent-ink); }
 @media (max-width: 759px) { .cgrid { --tw: 54px; gap: 30px 6px; } }
+
+/* the whole chain always fits the screen: the places share the width */
+.chaintiles { overflow: visible; }
+.cgrid { width: 100%; box-sizing: border-box; container-type: inline-size; grid-template-columns: 24px repeat(8, minmax(0, 1fr)) 24px; grid-template-rows: auto; gap: 26px 5px; padding: 4px 0 6px; }
+.cgrid.two { grid-template-rows: auto auto; }
+.cgrid .tile { width: 100%; height: auto; aspect-ratio: 1; max-width: 76px; justify-self: center; min-width: 0; padding: 1px; }
+.cgrid .tile.io { width: 24px; height: auto; aspect-ratio: auto; align-self: stretch; }
+.cgrid .tile .tab { font-size: clamp(8px, 2.6cqw, 11.5px); }
+.cgrid .tile .tn { font-size: clamp(7px, 2.1cqw, 10px); }
+@container (max-width: 470px) { .cgrid .tile .tn { display: none; } .cgrid .tile .tab { font-size: clamp(8px, 2.9cqw, 11px); } }
+.cgrid .tile.empty { font-size: clamp(14px, 4cqw, 20px); }
+@media (max-width: 759px) { .cgrid { gap: 24px 4px; } .wnode { width: 24px; height: 24px; margin: -12px 0 0 -12px; font-size: 12px; } }

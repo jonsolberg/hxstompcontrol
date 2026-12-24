@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.4.4';
+  var VERSION = '0.4.5';
   var PF = window.HXPlatform, HLX = window.HLX, CC = window.HXMidiMap.CC;
 
   // ------------------------------------------------------------------ settings (kept in the browser)
@@ -1342,7 +1342,7 @@
       h('button', { class: showCab ? '' : 'on', onclick: function () { L.cabTab = false; L.focus = null; render(); } }, m.name),
       h('button', { class: showCab ? 'on' : '', onclick: function () { L.cabTab = true; L.focus = null; render(); } }, 'Cab: ' + LV.Catalog.model(x.paired).name)));
     if (!LV.Catalog.data && !PF.isDemo) add(body, h('p', { class: 'muted small' }, 'Import the model names from HX Edit (at the bottom) to see what each value is.'));
-    add(body, showCab ? lvChips(x, LV.Catalog.describe(x.paired, x.pparams || []), true) : lvChips(x, LV.Catalog.describe(x.model, x.params), false));
+    add(body, showCab ? lvKnobs(x, LV.Catalog.describe(x.paired, x.pparams || []), true) : lvKnobs(x, LV.Catalog.describe(x.model, x.params), false));
     return body;
   }
   function lvFsButton(x) {
@@ -1756,7 +1756,6 @@
   }
 
   function lvKnobs(x, list, paired) {
-    if (lvNarrow()) return lvChips(x, list, paired);
     var grid = h('div', { class: 'knobs' });
     list.forEach(function (p) {
       if (!p.settable) return;
@@ -2014,13 +2013,12 @@
   }
   /** A file block's settings as knobs; ranges and names from the imported HX Edit data when there is some. */
   function paramGrid(b, ctl) {
-    var grid = h('div', { class: lvNarrow() ? 'chips' : 'knobs' });
-    if (lvNarrow()) setTimeout(function () { lvFocusBar(); }, 0);
+    var grid = h('div', { class: 'knobs' });
     var cat = window.HXLive && HXLive.Catalog.data, meta = cat && (cat.meta[b['@model']] || cat.meta[String(b['@model']).replace(/(Mono|Stereo)$/, '')]) || {};
     HLX.params(b).forEach(function (k) {
       var v = b[k], c = ctl[k], m = meta[k], name = m ? m[0] : k.replace(/([a-z])([A-Z])/g, '$1 $2'), cell;
       var cc = m && m[4] && cat ? cat.ctl[m[4]] : null;
-      if (typeof v === 'boolean' && lvNarrow()) { var bp = { name: name, t: 'b', v: v }; cell = chipFor(bp, { id: 'fp-' + k.replace(/\W/g, '_'), p: bp, set: function (x) { bp.v = x; b[k] = x; changed(); var ch = document.getElementById('fp-' + k.replace(/\W/g, '_')); if (ch) ch.__show(); } }); }
+      if (false) { var bp = { name: name, t: 'b', v: v }; cell = chipFor(bp, { id: 'fp-' + k.replace(/\W/g, '_'), p: bp, set: function (x) { bp.v = x; b[k] = x; changed(); var ch = document.getElementById('fp-' + k.replace(/\W/g, '_')); if (ch) ch.__show(); } }); }
       else if (typeof v === 'boolean') cell = toggleCell(name, v, function (x) { b[k] = x; changed(); });
       else if (cc && cc.l) cell = listCell(name, v, cc.l, m[1] != null ? m[1] : 0, function (x) { b[k] = x; changed(); });
       else {
@@ -2031,7 +2029,7 @@
           var inp = h('input', { type: 'number', class: 'knum', value: v, step: fl ? (Math.abs(v) <= 1 ? 0.01 : 0.1) : 1,
             onchange: function () { var x = +this.value; if (!isFinite(x)) return; b[k] = fl ? x : Math.round(x); changed(); } });
           cell = h('div', { class: 'kcell' }, h('div', { class: 'kbox' }, inp), h('div', { class: 'kname' }, name), h('div', { class: 'kv dim' }, ''));
-        } else if (lvNarrow()) {
+        } else if (false) {
           var fp = { i: k, name: name, t: p.t, v: v, min: lo, max: hi, ctl: cc, def: m && m[5] != null ? m[5] : null };
           var fq = { id: 'fp-' + k.replace(/\W/g, '_'), p: fp, lo: lo, hi: hi,
             fmt: function (x) { return HXLive.display({ t: fp.t, v: x, min: lo, max: hi, ctl: cc }); },
