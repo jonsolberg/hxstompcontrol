@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.6.24';
+  var VERSION = '0.6.25';
   var PF = window.HXPlatform, HLX = window.HLX, CC = window.HXMidiMap.CC;
 
   // ------------------------------------------------------------------ settings (kept in the browser)
@@ -1834,6 +1834,18 @@
     function draw() {
       x = lvSlot(x.slot) || x;
       body.innerHTML = '';
+      // the block's on/off on a MIDI CC, as HX Edit's Bypass controller (footswitches are under the FS button)
+      if (lvIsBlock(x)) {
+        var onCc = x.fsCc != null && x.fsCc > 0;
+        body.appendChild(h('div', { class: 'crow' }, h('span', { class: 'cname' }, h('b', null, 'On/off')),
+          dropdown({ value: onCc ? 8 : 0, options: [[0, 'None'], [8, 'MIDI CC']], onchange: function (v) {
+            var used = lvSlots().map(function (q) { return q.fsCc; }), cc = 20; while (used.indexOf(cc) >= 0 && cc < 31) cc++;
+            lv('assign', { slot: x.slot, cc: +v === 8 ? cc : 0 }, { busy: true }).then(draw);
+          } })));
+        if (onCc) body.appendChild(h('div', { class: 'ctravel' }, h('label', { class: 'ccc' }, 'CC', h('input', { type: 'number', min: 1, max: 127, value: x.fsCc,
+          onchange: function () { lv('assign', { slot: x.slot, cc: Math.max(1, Math.min(127, +this.value)) }, { busy: true }).then(draw); } })),
+          h('span', { class: 'muted small' }, 'Values 0–63 turn it off, 64–127 on.' + (hxtra() && x.fsCc >= 20 && x.fsCc <= 24 ? ' CC ' + x.fsCc + ' is HXtra\'s FS' + (x.fsCc - 14) + '.' : ''))));
+      }
       [[LV.Catalog.describe(x.model, x.params), false]].concat(x.paired != null ? [[LV.Catalog.describe(x.paired, x.pparams || []), true]] : []).forEach(function (grp) {
         grp[0].forEach(function (p) {
           if (!p.settable || p.extra) return;
