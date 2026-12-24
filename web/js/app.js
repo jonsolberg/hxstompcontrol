@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.5.0';
+  var VERSION = '0.5.1';
   var PF = window.HXPlatform, HLX = window.HLX, CC = window.HXMidiMap.CC;
 
   // ------------------------------------------------------------------ settings (kept in the browser)
@@ -1225,6 +1225,31 @@
     }, 0);
   }
 
+  var CAT_ICON = {
+    1: '<rect x="3" y="6" width="18" height="12" rx="1.5"/><circle cx="8" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="16" cy="12" r="1.2"/>',
+    13: '<rect x="3" y="8" width="18" height="8" rx="1.5"/><circle cx="9" cy="12" r="1.2"/><circle cx="15" cy="12" r="1.2"/>',
+    2: '<rect x="4" y="3" width="16" height="18" rx="1.5"/><circle cx="12" cy="13" r="5"/><circle cx="12" cy="13" r="1.4"/>',
+    16: '<path d="M3 12h3l2-6 3 12 3-9 2 3h5"/>',
+    3: '<path d="M3 15l3-6h4l4 6h4l3-6"/>',
+    4: '<path d="M4 18a8 8 0 0 1 16 0"/><path d="M12 18l4-6"/>',
+    14: '<path d="M6 4v16M12 4v16M18 4v16"/><path d="M4 15h4M10 8h4M16 12h4" stroke-width="3"/>',
+    8: '<path d="M2.5 12c2.4-6 5.1-6 7.5 0s5.1 6 7.5 0c.9-2.2 2-3.4 4-3.6"/>',
+    9: '<path d="M5 6v12M10 8v8M15 10v4M20 11v2"/>',
+    10: '<circle cx="5" cy="12" r="1.4"/><path d="M9 8a5 5 0 0 1 0 8M13 5a9 9 0 0 1 0 14M17 2.5a12.5 12.5 0 0 1 0 19"/>',
+    7: '<path d="M8 19V5M5 8l3-3 3 3M16 5v14M13 16l3 3 3-3"/>',
+    6: '<path d="M3 9h9c3 0 4 2 5 5l2 5"/>',
+    11: '<path d="M4 18h16M6 18l12-8"/><circle cx="18" cy="10" r="1.5"/>',
+    17: '<path d="M4 18h16V6z"/>',
+    15: '<path d="M20 12a8 8 0 1 1-3-6.2"/><path d="M17 2.5V6h3.5"/>',
+    12: '<path d="M4 9h12M13 6l3 3-3 3M20 15H8M11 12l-3 3 3 3"/>'
+  };
+  CAT_ICON[19] = CAT_ICON[101] = CAT_ICON[2]; CAT_ICON[100] = CAT_ICON[1];
+  function catIcon(cat) {
+    var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('class', 'ci');
+    svg.innerHTML = CAT_ICON[cat] || '<circle cx="12" cy="12" r="4"/>';
+    return svg;
+  }
   var ABBR = { 1: 'AMP', 2: 'CAB', 3: 'DIST', 4: 'DYN', 6: 'FILT', 7: 'PITCH', 8: 'MOD', 9: 'DLY', 10: 'REV', 11: 'WAH', 12: 'FX LP', 13: 'PRE', 14: 'EQ', 15: 'LOOP', 16: 'IR', 17: 'VOL', 19: 'CAB' };
 
   // -------- the live page
@@ -1548,7 +1573,7 @@
     P.post.forEach(function (x) { put(cell(x), col('b'), 1); });
     if (P.output) put(lvJack(P.output, 'OUT'), col('io'), 1);
     var nb = cols.filter(function (w) { return w === 'b'; }).length;
-    var grid = h('div', { class: 'cgrid' + (split ? ' two' : '') + (nb <= 4 ? ' roomy' : '') });
+    var grid = h('div', { class: 'cgrid hxstage' + (split ? ' two' : '') + (nb <= 4 ? ' roomy' : '') });
     grid.style.gridTemplateColumns = cols.map(function (w) { return w === 'io' ? (innerWidth <= 600 ? '0px' : '24px') : w === 'n' ? (innerWidth <= 600 ? '18px' : '24px') : 'minmax(0, 1fr)'; }).join(' ');
     grid.style.setProperty('--cols', cols.filter(function (w) { return w === 'b'; }).length);
     cells.forEach(function (c) { grid.appendChild(c); });
@@ -1704,8 +1729,8 @@
         lastTileTap = { slot: x.slot, t: now };
         if (L.sel !== x.slot) { L.sel = x.slot; L.picker = null; render(); }
       } },
-      h('span', { class: 'tab' }, x.kind === 7 ? 'LOOP' : ABBR[m.cat] || '•'),
-      h('span', { class: 'tn' }, x.label || m.name));
+      catIcon(x.kind === 7 ? 15 : m.cat),
+      x.fs ? h('span', { class: 'tfs' }, x.fs) : null);
     return dragChip(el, function (t) { lvDrop(x.slot, +t.dataset.drop); });
   }
 
@@ -1747,59 +1772,17 @@
   }
 
   function lvInspector(x) {
-    if (lvNarrow()) {
-      // a phone: the block's name, then one row of actions, then its values
-      var nm = LV.Catalog.model(x.model), on = x.on !== false;
-      return h('div', { class: 'card insp', id: 'blockCard', style: '--bc:' + nm.color },
-        h('div', { class: 'row nowrap ihead' },
-          h('button', { class: 'fpwr' + (on ? ' lit' : ''), title: on ? 'Turn off' : 'Turn on', onclick: function () { lvBypass(x, !on); } }, '⏻'),
-          h('button', { class: 'model grow', disabled: x.kind !== 6, title: 'Change the model', onclick: function () { openPicker('swap', x.slot); } },
-            h('span', { class: 'cat' }, (nm.catName || 'Block') + (nm.variant ? ' · ' + nm.variant : '') + ' · path ' + (x.row ? 'B' : 'A')),
-            h('span', { class: 'mn' }, nm.name, x.kind === 6 ? ' ▾' : '')),
-          h('button', { class: 'icon', title: 'Close', onclick: function () { L.sel = null; L.focus = null; render(); } }, '✕')),
-        lvFlowBody(x, nm));
-    }
-    var m = LV.Catalog.model(x.model), paired = x.paired != null;
-    if (!paired) L.cabTab = false;
-    var showCab = paired && L.cabTab;
-    var pm = paired ? LV.Catalog.model(x.paired) : null;
-    var card = h('div', { class: 'card insp', id: 'blockCard', style: '--bc:' + m.color });
-    var fsBtn = h('button', { class: 'small', title: 'Which footswitch turns this block on and off', onclick: function () {
-      popMenu(fsBtn, [0, 1, 2, 3, 4, 5].map(function (n) {
-        return [(n === (x.fs || 0) ? '✓ ' : '') + (n ? 'FS' + n + (n > 3 ? ' (external)' : '') : 'No footswitch'), async function () {
-          if (n === (x.fs || 0)) return;
-          L.undo = [];
-          if (x.fs) { if (!await lv('assign', { slot: x.slot, fs: x.fs, on: false })) return render(); }
-          if (n) await lv('assign', { slot: x.slot, fs: n, on: true });
-          render();
-        }];
-      }));
-    } }, x.fs ? 'FS' + x.fs : 'FS –');
-    add(card, h('div', { class: 'row nowrap ihead' },
-      h('button', { class: 'pwr big' + (x.on === false ? '' : ' lit'), title: x.on === false ? 'Turn on' : 'Turn off', onclick: function () { lvBypass(x, x.on === false); } }, '⏻'),
-      h('button', { class: 'model grow', title: 'Change the model', disabled: x.kind !== 6, onclick: function () { openPicker('swap', x.slot); } },
-        h('span', { class: 'cat' }, (m.catName || 'Block') + (m.variant ? ' · ' + m.variant : '')), h('span', { class: 'mn' }, m.name, x.kind === 6 ? ' ▾' : '')),
-      fsBtn,
-      h('button', { class: 'icon', title: 'Remove the block', onclick: async function () { if (await ask('Remove ' + m.name + ' from the preset?', { ok: 'Remove', danger: true })) { L.sel = null; L.undo = []; lv('delete', { slot: x.slot }, { busy: true }); } } }, '🗑')));
-    var other = m.variant ? LV.Catalog.indexOf(m.base + (m.variant === 'Mono' ? 'Stereo' : 'Mono')) : -1;
-    var rowPos = lvSlots().filter(function (q) { return q.row === x.row && (q.kind === 6 || q.kind === 7 || q.kind === 8); });
-    var at = rowPos.indexOf(x);
-    add(card, h('div', { class: 'row iacts' },
-      h('button', { disabled: !lvStepTarget(x, -1), title: 'Move left', onclick: function () { var t = lvStepTarget(x, -1); if (t) lvDrop(x.slot, t.slot); } }, '◀ Move'),
-      h('button', { disabled: !lvStepTarget(x, 1), title: 'Move right', onclick: function () { var t = lvStepTarget(x, 1); if (t) lvDrop(x.slot, t.slot); } }, 'Move ▶')));
-    add(card, h('div', { class: 'row', style: 'margin-top:8px;gap:12px' },
-      h('div', { class: 'seg small' }, ['A', 'B'].map(function (r, i) {
-        return h('button', { class: x.row === i ? 'on' : '', title: 'Path ' + r, onclick: function () { if (x.row !== i) lvToPath(x, i); } }, 'Path ' + r);
-      })),
-      other >= 0 ? h('div', { class: 'seg small' }, ['Mono', 'Stereo'].map(function (v) {
-        return h('button', { class: m.variant === v ? 'on' : '', onclick: function () { if (m.variant !== v) { L.undo = []; lvSwapKeep(x.slot, other, x.paired != null ? x.paired : -1); } } }, v);
-      })) : null));
-    if (paired) add(card, h('div', { class: 'seg tabs2' },
-      h('button', { class: showCab ? '' : 'on', onclick: function () { L.cabTab = false; render(); } }, m.name),
-      h('button', { class: showCab ? 'on' : '', onclick: function () { L.cabTab = true; render(); } }, 'Cab: ' + pm.name)));
-    if (!LV.Catalog.data) add(card, h('p', { class: 'muted small' }, 'Import the model names from HX Edit (at the bottom) to see what each value is.'));
-    add(card, showCab ? lvKnobs(x, LV.Catalog.describe(x.paired, x.pparams || []), true) : lvKnobs(x, LV.Catalog.describe(x.model, x.params), false));
-    return card;
+    var nm = LV.Catalog.model(x.model), on = x.on !== false;
+    var knobs = lvFlowBody(x, nm);
+    return h('div', { class: 'card insp hxinsp', id: 'blockCard', style: '--bc:' + nm.color },
+      h('div', { class: 'row nowrap ihead' },
+        h('button', { class: 'fpwr' + (on ? ' lit' : ''), title: on ? 'Turn off' : 'Turn on', onclick: function () { lvBypass(x, !on); } }, '⏻'),
+        h('span', { class: 'iicon' }, catIcon(x.kind === 7 ? 15 : nm.cat)),
+        h('button', { class: 'model grow', disabled: x.kind !== 6, title: 'Change the model', onclick: function () { openPicker('swap', x.slot); } },
+          h('span', { class: 'cat' }, (nm.catName || 'Block') + (nm.variant ? ' · ' + nm.variant : '') + ' · path ' + (x.row ? 'B' : 'A')),
+          h('span', { class: 'mn' }, nm.name, x.kind === 6 ? ' ▾' : '')),
+        h('button', { class: 'icon', title: 'Close', onclick: function () { L.sel = null; L.focus = null; render(); } }, '✕')),
+      knobs);
   }
 
   /** A value typed the way the pedal shows it, back to what the pedal stores. */
@@ -1816,7 +1799,7 @@
   }
 
   function lvKnobs(x, list, paired) {
-    var grid = h('div', { class: 'knobs' });
+    var grid = h('div', { class: 'knobs krow' });
     list.forEach(function (p) {
       if (!p.settable) return;
       var id = 'lp-' + x.slot + '-' + (paired ? 1 : 0) + '-' + p.i, cell;
@@ -1851,7 +1834,7 @@
     render();
   }
   function pickerSheet() {
-    var pk = L.picker, list = h('div', { class: 'picklist' }), cats = h('div', { class: 'catchips' });
+    var pk = L.picker, list = h('div', { class: 'picklist blist' }), cats = h('div', { class: 'bcats' });
     async function choose(c) {
       var slot = pk.slot; L.picker = null; L.sel = slot; L.undo = [];
       var rec = recentModels().filter(function (r) { return r.index !== c.index; });
@@ -1866,25 +1849,28 @@
     function fill() {
       list.innerHTML = ''; cats.innerHTML = '';
       var q = pk.q.trim().toLowerCase();
+      if (recent.length) cats.appendChild(h('button', { class: 'bcat' + (!q && pk.cat === 'recent' ? ' on' : ''), style: '--bc:var(--muted)',
+        onclick: function () { pk.cat = 'recent'; pk.q = ''; search.value = ''; fill(); } }, h('span', { class: 'bci' }, '★'), h('span', null, 'Recent')));
       LV.PICKER_ORDER.forEach(function (c) {
-        cats.appendChild(h('button', { class: 'small' + (!q && pk.cat === c ? ' on' : ''), style: '--bc:' + LV.CAT[c][1], onclick: function () { pk.cat = c; pk.q = ''; search.value = ''; fill(); } }, LV.CAT[c][0]));
+        cats.appendChild(h('button', { class: 'bcat' + (!q && pk.cat === c ? ' on' : ''), style: '--bc:' + LV.CAT[c][1], onclick: function () { pk.cat = c; pk.q = ''; search.value = ''; fill(); } },
+          h('span', { class: 'bci' }, catIcon(c)), h('span', null, LV.CAT[c][0])));
       });
       var found = [];
       if (q) LV.PICKER_ORDER.forEach(function (c) { LV.Catalog.choices(c, pk.stereo).forEach(function (m) { if (m.name.toLowerCase().indexOf(q) >= 0) found.push(m); }); });
+      else if (pk.cat === 'recent') found = recent;
       else found = LV.Catalog.choices(pk.cat, pk.stereo);
       found.forEach(function (c) { list.appendChild(pickBtn(c)); });
       if (!list.firstChild) list.appendChild(h('p', { class: 'muted' }, 'Nothing here.'));
-      var sc = cats.querySelector('.on'); if (sc) setTimeout(function () { sc.scrollIntoView({ inline: 'center', block: 'nearest' }); }, 0);
+      var sc = cats.querySelector('.on'); if (sc) setTimeout(function () { sc.scrollIntoView({ block: 'nearest' }); }, 0);
     }
     var search = h('input', { type: 'search', placeholder: 'Find any model…', class: 'grow', oninput: function () { pk.q = this.value; fill(); } });
     var recent = recentModels();
-    var sheet = h('div', { class: 'sheet', id: 'pickerCard' },
-      h('div', { class: 'row nowrap' }, h('b', { class: 'grow' }, pk.mode === 'add' ? 'Add a block' : 'Change the model'),
+    var sheet = h('div', { class: 'sheet browser', id: 'pickerCard' },
+      h('div', { class: 'row nowrap bhead' }, h('b', { class: 'grow' }, pk.mode === 'add' ? 'Add a block' : 'Change the model'),
         h('label', { class: 'row small nowrap' }, h('input', { type: 'checkbox', checked: pk.stereo, onchange: function () { pk.stereo = this.checked; fill(); } }), 'Stereo'),
         h('button', { class: 'icon', onclick: function () { L.picker = null; render(); } }, '✕')),
-      h('div', { class: 'row nowrap', style: 'margin:8px 0 6px' }, search),
-      recent.length ? h('div', { class: 'recent' }, h('span', { class: 'muted small' }, 'Recent'), recent.map(pickBtn)) : null,
-      cats, list);
+      h('div', { class: 'row nowrap', style: 'margin:8px 0' }, search),
+      h('div', { class: 'bbody' }, cats, list));
     fill();
     return h('div', { class: 'sheetwrap', onclick: function (e) { if (e.target === this) { L.picker = null; render(); } } }, sheet);
   }
