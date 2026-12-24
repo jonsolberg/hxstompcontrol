@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.6.17';
+  var VERSION = '0.6.18';
   var PF = window.HXPlatform, HLX = window.HLX, CC = window.HXMidiMap.CC;
 
   // ------------------------------------------------------------------ settings (kept in the browser)
@@ -1096,7 +1096,7 @@
     try {
       if (!L.catLoaded) { await LV.Catalog.load(); L.catLoaded = true; }
       lvTake(await LV.Link.open());
-      L.conn = true; L.dirty = false; L.err = null; L.favs = null; L.globals = null; L.irs = null;
+      L.conn = true; L.dirty = false; L.err = null; L.favs = null; L.globals = null; L.irs = null; L.irsAsked = false;
       // first time with a real pedal and no model names: show how to get them
       if (!PF.isDemo && !CFG.namesGuideSeen) LV.Catalog.load().then(function () { if (!LV.Catalog.data && !$('statusPop')) modelNamesGuide(); });
       if (L.info) { S.preset = L.info.index; }
@@ -1430,7 +1430,7 @@
       h('button', { class: showCab ? '' : 'on', onclick: function () { L.cabTab = false; L.focus = null; render(); } }, m.name),
       h('button', { class: showCab ? 'on' : '', onclick: function () { L.cabTab = true; L.focus = null; render(); } }, 'Cab: ' + LV.Catalog.model(x.paired).name)));
     if (!LV.Catalog.data && !PF.isDemo) add(body, h('p', { class: 'muted small' }, 'Import the model names from HX Edit (at the bottom) to see what each value is.'));
-    add(body, showCab ? lvKnobs(x, LV.Catalog.describe(x.paired, x.pparams || []), true) : lvKnobs(x, LV.Catalog.describe(x.model, x.params), false));
+    add(body, showCab ? lvKnobs(x, LV.Catalog.describe(x.paired, x.pparams || []), true) : lvKnobs(x, LV.Catalog.describe(x.model, x.params).filter(function (q) { var ip = m.cat === 16 && irParam(x); return !ip || q.i !== ip.i; }), false)); // an IR block's IR is picked from the list below
     return body;
   }
   function lvFsButton(x) {
@@ -2051,7 +2051,7 @@
           h('span', { class: 'mn' }, nm.name, x.kind === 6 ? ' ▾' : '')),
         lvFsButton(x)),
       knobs,
-      nm.cat === 16 ? irCard() : null);
+      nm.cat === 16 ? irCard(x) : null);
   }
 
   /** A value typed the way the pedal shows it, back to what the pedal stores. */
@@ -2348,16 +2348,33 @@
     var r = await lv('irList', {}, { dirty: false });
     if (Array.isArray(r)) { L.irs = r; render(); }
   }
-  function irCard() {
+  /** The setting of an IR block that holds which IR it plays (Index in HX Edit's files). */
+  function irParam(x) {
+    return LV.Catalog.describe(x.model, x.params).filter(function (p) { return /^(index|ir|irindex|irselect)$/i.test(p.sym || '') || /^(index|ir)$/i.test(p.name || ''); })[0] || null;
+  }
+  function irCard(x) {
+    var ip = x ? irParam(x) : null, cur = ip ? Math.round(ip.v) : null;
+    function useIr(slot) {
+      var id = 'lp-' + x.slot + '-0-' + ip.i, tv = [ip.t === 'f' ? 'f' : 'i', slot];
+      lvRemember({ key: id, op: 'param', args: { slot: x.slot, index: ip.i, value: [ip.t, ip.v], paired: false, extra: !!ip.extra } });
+      x.params[ip.i] = tv; lvSendParam(x.slot, ip.i, tv, false, ip.extra); render();
+    }
     // shown under a selected IR block in the editor
     var card = h('div', { class: 'irsec' }, h('div', { class: 'row nowrap' }, h('h3', { class: 'grow', style: 'margin:0' }, 'IRs on the pedal'),
       L.irs ? h('button', { class: 'small', onclick: loadIrs }, 'Read again') : null));
     if (!L.irs) {
-      
+      // read the list by itself the first time an IR block is selected
+      if (x && L.conn && !L.irsAsked) { L.irsAsked = true; setTimeout(loadIrs, 0); }
+      if (ip) add(card, h('p', { class: 'irnow' }, 'This block plays IR ', h('b', null, String(cur + 1).padStart(3, '0')), '.'));
       add(card, h('div', { class: 'row' }, h('button', { onclick: loadIrs }, 'Show the list'), h('button', { onclick: irUpload }, 'Upload a WAV…')));
       return card;
     }
     if (!L.irs.length) add(card, h('p', { class: 'muted' }, 'No IRs on the pedal.'));
+    if (x) {
+      var used = L.irs.filter(function (r) { return r.slot === cur; })[0];
+      add(card, ip ? h('p', { class: 'irnow' }, 'This block plays ', h('b', null, String(cur + 1).padStart(3, '0') + ' ' + (used ? used.name || '(no name)' : '(empty place)')), '. Tap another to use it.')
+        : h('p', { class: 'muted small' }, 'Can\'t tell which IR this block plays (import the model names to see it).'));
+    }
     var list = h('div', { class: 'irlist' });
     L.irs.forEach(function (r) {
       var more = h('button', { class: 'more', title: 'Rename or delete', onclick: function () {
@@ -2370,7 +2387,10 @@
           var d = await lv('irDelete', { slot: r.slot }, { busy: true, dirty: false }); if (Array.isArray(d)) { L.irs = d; render(); toast('Deleted IR ' + (r.slot + 1)); }
         }]]);
       } }, '⋯');
-      list.appendChild(h('div', { class: 'pr' }, h('span', { class: 'num' }, String(r.slot + 1).padStart(3, '0')), h('span', { class: 'nmw' }, h('span', { class: 'nm' }, r.name || '(no name)')), more));
+      var row = h('div', { class: 'pr' + (ip && r.slot === cur ? ' cur' : ''), onclick: ip ? function (e) { if (e.target === more || r.slot === cur) return; useIr(r.slot); } : null },
+        h('span', { class: 'num' }, String(r.slot + 1).padStart(3, '0')), h('span', { class: 'nmw' }, h('span', { class: 'nm' }, r.name || '(no name)')),
+        ip && r.slot === cur ? h('span', { class: 'irtick' }, '✓') : null, more);
+      list.appendChild(row);
     });
     add(card, list);
     add(card, h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'primary', onclick: irUpload }, 'Upload a WAV…')));

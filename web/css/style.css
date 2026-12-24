@@ -1024,3 +1024,8 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; min-
 nav.tabs button.on { color: var(--text); font-weight: 700; }
 .pbtn.on { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--accent); }
 .snapseg button.on, .seg button.on { font-weight: 700; }
+
+/* 0.6.18 the IR a block plays */
+.irsec .irnow { margin: 8px 0 4px; }
+.irsec .pr { cursor: pointer; }
+.irsec .irtick { font-weight: 700; margin-right: 6px; }

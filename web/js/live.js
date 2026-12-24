@@ -339,7 +339,7 @@
     ['DemoCab212Mono', '2x12 Cab', 2, ['LowCut', 'HighCut']], ['DemoCab412Mono', '4x12 Cab', 2, ['LowCut', 'HighCut']],
     ['DemoWahMono', 'Wah', 11, ['Position', 'Mix']], ['DemoEqMono', 'Graphic EQ', 14, ['Low', 'Mid', 'High']],
     ['DemoOctaveMono', 'Octaver', 7, ['Octave', 'Mix']], ['DemoVolumeMono', 'Volume', 17, ['Position']],
-    ['DemoLooperMono', 'Looper', 15, ['Playback', 'Overdub']], ['DemoIrMono', 'Impulse Response', 16, ['LowCut', 'HighCut', 'Mix']]
+    ['DemoLooperMono', 'Looper', 15, ['Playback', 'Overdub']], ['DemoIrMono', 'Impulse Response', 16, ['Index', 'LowCut', 'HighCut', 'Mix']]
   ];
   var DEMO_CATALOG = (function () {
     var c = { v: 1, syms: [], names: {}, meta: {}, cab: { DemoAmpClean: 'DemoCab212Mono', DemoAmpCrunch: 'DemoCab412Mono' }, ctl: { demo_wave: { l: ['Sine', 'Square', 'Triangle'] } } };
@@ -349,6 +349,7 @@
       c.names[base] = [m[1], m[2]];
       var meta = {}; m[3].forEach(function (p) { meta[p] = [p.replace(/([a-z])([A-Z])/g, '$1 $2'), 0, 1, 1, null, 0.5]; });
       if (base === 'DemoTrem') meta.Wave = ['Wave', 0, 2, 0, 'demo_wave', 0];
+      if (base === 'DemoIr') meta.Index = ['IR', 0, 127, 0, null, 0];
       c.meta[base] = meta;
     });
     return c;
@@ -356,7 +357,7 @@
   var Demo = (function () {
     var st = null, timer = null;
     function blk(slot, model, on, paired, fs) {
-      var p = DEMO_MODELS[model][3].map(function (n) { return n === 'Wave' ? ['i', 1] : ['f', Math.round(Math.random() * 10) / 10]; });
+      var p = DEMO_MODELS[model][3].map(function (n) { return n === 'Wave' || n === 'Index' ? ['i', 1] : ['f', Math.round(Math.random() * 10) / 10]; });
       if (DEMO_MODELS[model][2] === 9 || DEMO_MODELS[model][2] === 10) p.push(['b', false]); // Trails
       var pp = paired >= 0 ? DEMO_MODELS[paired][3].map(function () { return ['f', 0.5]; }) : [];
       return { slot: slot, index: slot, kind: 6, row: slot > 10 ? 1 : 0, model: model, paired: paired >= 0 ? paired : null, on: on, params: p, pparams: pp, fs: fs || 0 };
