@@ -958,3 +958,7 @@ nav.tabs button, .pr .more, .pr .star, .bcat, .blist .pick, .popmenu button, .ti
 @media (min-width: 640px) { .fsheet .fsrow2 { grid-template-columns: 44px 1.4fr 1fr 1fr; grid-template-areas: "n l c s"; align-items: center; } .fsheet .fsn { padding-top: 0; } }
 .irlist .pr { cursor: default; }
 @media (max-width: 520px) { .grow2 { grid-template-columns: 1fr; gap: 6px; margin: 12px 0; } }
+/* header and action row share one grid: power over ◀, footswitch over delete, all var(--bh) square */
+.hxinsp .ihead > button, .hxinsp .factions button { box-sizing: border-box; }
+.hxinsp .factions button:not(.ia-wide), .hxinsp .ihead > .fpwr, .hxinsp .ihead > .ia-fs { flex: 0 0 var(--bh); width: var(--bh); min-width: var(--bh); padding: 0; }
+.hxinsp .model { padding-left: 2px; padding-right: 0; }
