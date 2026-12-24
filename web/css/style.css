@@ -977,3 +977,15 @@ nav.tabs button, .pr .more, .pr .star, .bcat, .blist .pick, .popmenu button, .ti
 .helpcard li { margin: 4px 0; }
 details.helpcard > summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; }
 .looper.off .ltransport { opacity: .35; } .looper.off .lstate { visibility: hidden; }
+
+/* 0.6.11 slim tempo card: one row */
+.tempocard { padding-top: 10px; padding-bottom: 10px; }
+.tempocard .tempobox { grid-template-columns: var(--bh) minmax(0,1fr) var(--bh) minmax(0,1fr); gap: 8px; margin: 0; }
+.tempocard .tstep { height: var(--bh); font-size: 20px; }
+.tempocard .tdisp .tempo { font-size: 26px; letter-spacing: -.5px; }
+.tempocard .tdisp { gap: 5px; }
+.tempocard .tdisp .beat { width: 8px; height: 8px; }
+.tempocard .tapbig { min-height: var(--bh); height: var(--bh); font-size: 15px; }
+.tempocard .tempobox { grid-template-columns: var(--bh) minmax(0,1.3fr) var(--bh) minmax(0,1fr); }
+.tempocard .tdisp .tempo { font-size: 24px; }
+.tempocard .tdisp .bpm { font-size: 10px; }

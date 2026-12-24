@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.6.10';
+  var VERSION = '0.6.11';
   var PF = window.HXPlatform, HLX = window.HLX, CC = window.HXMidiMap.CC;
 
   // ------------------------------------------------------------------ settings (kept in the browser)
@@ -245,7 +245,7 @@
     if (S.clockTicks.length >= 25 && S.clockTicks.length % 24 === 1) {
       var span = S.clockTicks[S.clockTicks.length - 1] - S.clockTicks[0];
       S.clockIn = Math.round(60000 / (span / (S.clockTicks.length - 1) * 24) * 10) / 10;
-      var el = $('clockIn'); if (el) el.textContent = S.clockIn.toFixed(1) + ' BPM from the pedal';
+      
       var tt = $('tempoTxt'); if (tt && !S.clockOut) tt.textContent = S.clockIn.toFixed(1);
     }
   }
@@ -389,19 +389,12 @@
 
       looperCard(),
 
-      h('div', { class: 'card tempocard' }, h('div', { class: 'row nowrap' }, h('h3', { style: 'margin:0', class: 'grow' }, 'Tempo'),
-          h('span', { class: 'muted small', id: 'clockIn' }, S.clockIn ? S.clockIn.toFixed(1) + ' BPM from the pedal' : '')),
+      h('div', { class: 'card tempocard' },
         h('div', { class: 'tempobox' },
           h('button', { class: 'tstep', disabled: !conn, title: 'Slower', onclick: function () { buzz(); setTempo(Math.max(30, Math.round(S.tempo) - 1)); } }, '−'),
-          h('div', { class: 'tdisp' }, h('span', { class: 'beat', id: 'beat' }), h('span', { class: 'tempo', id: 'tempoTxt' }, S.tempo.toFixed(1)), h('span', { class: 'bpm' }, 'BPM')),
-          h('button', { class: 'tstep', disabled: !conn, title: 'Faster', onclick: function () { buzz(); setTempo(Math.min(240, Math.round(S.tempo) + 1)); } }, '+')),
-        h('button', { class: 'tapbig', id: 'tapBtn2', disabled: !conn, onclick: function () { buzz(); tap(); }, title: 'Tap tempo (CC 64)' }, ico('tap'), 'TAP'),
-        h('label', { class: 'switchrow' },
-          h('span', { class: 'grow' }, 'Send MIDI clock', h('span', { class: 'muted small', style: 'display:block' }, 'The pedal follows when Rx MIDI Clock is USB or Auto')),
-          h('input', { type: 'checkbox', class: 'switch', checked: S.clockOut, disabled: !conn, onchange: function () {
-            S.clockOut = this.checked;
-            if (S.clockOut) S.midi.clockStart(S.tempo); else S.midi.clockStop();
-          } }))),
+          h('div', { class: 'tdisp', title: S.clockIn ? S.clockIn.toFixed(1) + ' BPM from the pedal' : 'Tempo' }, h('span', { class: 'beat', id: 'beat' }), h('span', { class: 'tempo', id: 'tempoTxt' }, S.tempo.toFixed(1)), h('span', { class: 'bpm' }, 'BPM')),
+          h('button', { class: 'tstep', disabled: !conn, title: 'Faster', onclick: function () { buzz(); setTempo(Math.min(240, Math.round(S.tempo) + 1)); } }, '+'),
+          h('button', { class: 'tapbig', id: 'tapBtn2', disabled: !conn, onclick: function () { buzz(); tap(); }, title: 'Tap tempo (CC 64)' }, ico('tap'), 'TAP'))),
 
       h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'Expression pedals'),
         h('div', { class: 'exps' }, [0, 1].map(function (i) { return expPedal(i, conn); })),
@@ -2762,7 +2755,13 @@
       'Theme', sel('theme', [['auto', 'Like the system'], ['light', 'Light'], ['dark', 'Dark']], applyTheme),
       PF.isAndroid ? null : 'MIDI device', PF.isAndroid ? null : h('div', { class: 'row' }, sel('port', [['', 'Find the HX Stomp by itself']].concat(ports)),
         h('button', { onclick: function () { S.midi.disconnect(); connect(CFG.port); } }, 'Connect')));
-    add(page, h('div', { class: 'card' }, h('h2', null, 'App settings'), form));
+    add(page, h('div', { class: 'card' }, h('h2', null, 'App settings'), form,
+      h('label', { class: 'switchrow', style: 'margin-top:12px' },
+        h('span', { class: 'grow' }, 'Send MIDI clock', h('span', { class: 'muted small', style: 'display:block' }, 'The pedal follows the app\'s tempo when Rx MIDI Clock is USB or Auto')),
+        h('input', { type: 'checkbox', class: 'switch', checked: S.clockOut, disabled: !S.midi.connected, onchange: function () {
+          S.clockOut = this.checked;
+          if (S.clockOut) S.midi.clockStart(S.tempo); else S.midi.clockStop();
+        } }))));
 
     var palette = ['#9a7bff', '#3ccf6b', '#ff4a3d', '#3b82f6', '#f5a524', '#ec4899', '#14b8a6', '#e5e7eb'];
     add(page, h('div', { class: 'card' }, h('h2', null, 'Footswitch labels'),
