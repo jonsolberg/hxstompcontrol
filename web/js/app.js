@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.4.5';
+  var VERSION = '0.4.6';
   var PF = window.HXPlatform, HLX = window.HLX, CC = window.HXMidiMap.CC;
 
   // ------------------------------------------------------------------ settings (kept in the browser)
@@ -1128,7 +1128,7 @@
   /** A rotary knob like HX Edit's: drag up/right to turn it up, tap the value to type one, double-tap to reset. */
   function ctlKnob(o) {
     // o: { name, value, min, max, int, fmt(v), parse(text), def, onchange(v) }
-    var lo = o.min, hi = o.max, v = o.value, R = 19, C = 24;
+    var lo = o.min, hi = o.max, v = o.value, R = 21, C = 28;
     function arc(frac) {
       var a0 = Math.PI * 0.75, a1 = a0 + Math.PI * 1.5 * frac;
       var x0 = C + R * Math.cos(a0), y0 = C + R * Math.sin(a0), x1 = C + R * Math.cos(a1), y1 = C + R * Math.sin(a1);
@@ -1136,11 +1136,18 @@
     }
     var NS = 'http://www.w3.org/2000/svg';
     function el(t, a) { var e = document.createElementNS(NS, t); Object.keys(a).forEach(function (k) { e.setAttribute(k, a[k]); }); return e; }
-    var svg = el('svg', { viewBox: '0 0 48 48', class: 'kn' });
+    var svg = el('svg', { viewBox: '0 0 56 56', class: 'kn' });
+    // scale dots around the knob, like a hardware panel
+    for (var t = 0; t <= 10; t++) {
+      var a = Math.PI * 0.75 + Math.PI * 1.5 * t / 10;
+      svg.appendChild(el('circle', { cx: (C + 26 * Math.cos(a)).toFixed(2), cy: (C + 26 * Math.sin(a)).toFixed(2), r: t % 5 ? 0.9 : 1.3, class: 'tick' }));
+    }
     svg.appendChild(el('path', { d: arc(1), class: 'trk' }));
     var val = el('path', { d: arc(0), class: 'arc' }); svg.appendChild(val);
-    svg.appendChild(el('circle', { cx: C, cy: C, r: 13, class: 'cap' }));
-    var ptr = el('line', { x1: C, y1: C, x2: C, y2: C - 11, class: 'ptr' }); svg.appendChild(ptr);
+    svg.appendChild(el('circle', { cx: C, cy: C + 1.5, r: 16, class: 'shadow' }));
+    svg.appendChild(el('circle', { cx: C, cy: C, r: 16, class: 'cap' }));
+    svg.appendChild(el('circle', { cx: C, cy: C, r: 12.5, class: 'cap2' }));
+    var ptr = el('line', { x1: C, y1: C - 4, x2: C, y2: C - 15, class: 'ptr' }); svg.appendChild(ptr);
     var out = h('button', { class: 'kv', title: 'Type a value' });
     function frac(x) { return hi > lo ? Math.min(1, Math.max(0, (x - lo) / (hi - lo))) : 0; }
     function draw() {
@@ -2293,6 +2300,10 @@
   document.addEventListener('drop', function (e) { e.preventDefault(); if (e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0], 'editor'); });
 
   applyTheme();
+  document.body.insertAdjacentHTML('beforeend', '<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>' +
+    '<radialGradient id="hxKnobCap" cx="40%" cy="30%" r="75%"><stop offset="0" stop-color="#5b616c"/><stop offset=".55" stop-color="#2c3037"/><stop offset="1" stop-color="#15171b"/></radialGradient>' +
+    '<radialGradient id="hxKnobTop" cx="45%" cy="35%" r="70%"><stop offset="0" stop-color="#3d424b"/><stop offset="1" stop-color="#202328"/></radialGradient>' +
+    '</defs></svg>');
   if (LV) LV.Catalog.load().then(function () { L.catLoaded = true; if (S.page === 'editor') render(); });
   var start = (location.hash || '').replace('#', '');
   setPage(['direct', 'presets', 'editor', 'midi', 'system', 'help'].indexOf(start) >= 0 ? start : 'direct');
