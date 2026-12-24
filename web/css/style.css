@@ -989,3 +989,7 @@ details.helpcard > summary { cursor: pointer; min-height: 32px; display: flex; a
 .tempocard .tempobox { grid-template-columns: var(--bh) minmax(0,1.3fr) var(--bh) minmax(0,1fr); }
 .tempocard .tdisp .tempo { font-size: 24px; }
 .tempocard .tdisp .bpm { font-size: 10px; }
+
+/* 0.6.12 path names in the chain */
+.cgrid.two { padding-top: 16px; }
+.cgrid svg .lanelbl { font: 700 10px/1 var(--cond); letter-spacing: .12em; fill: var(--muted); }

@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.6.11';
+  var VERSION = '0.6.12';
   var PF = window.HXPlatform, HLX = window.HLX, CC = window.HXMidiMap.CC;
 
   // ------------------------------------------------------------------ settings (kept in the browser)
@@ -1683,6 +1683,10 @@
       var f = mid(fork), m = mid(merge), bt = grid.querySelector('[data-r="2"] .tile') || grid.querySelector('.lanetag');
       var yb = bt ? mid(bt).y : f.y + 60, r = 10;
       line('M' + f.x + ' ' + f.y + 'V' + (yb - r) + 'Q' + f.x + ' ' + yb + ' ' + (f.x + r) + ' ' + yb + 'H' + (m.x - r) + 'Q' + m.x + ' ' + yb + ' ' + m.x + ' ' + (yb - r) + 'V' + m.y, 'wb');
+      // path names, just above each lane, next to the split
+      function tag(txt, y) { var t = document.createElementNS(NS, 'text'); t.setAttribute('x', bt ? bt.getBoundingClientRect().left - g0.left + 2 : f.x + 16); t.setAttribute('y', y); t.setAttribute('class', 'lanelbl'); t.textContent = txt; svg.appendChild(t); }
+      var top1 = t1 ? t1.getBoundingClientRect().top - g0.top : 14, top2 = bt ? bt.getBoundingClientRect().top - g0.top : yb - 20;
+      tag('PATH A', top1 - 5); tag('PATH B', top2 - 5);
     }
     grid.insertBefore(svg, grid.firstChild);
   }
