@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.4.3';
+  var VERSION = '0.4.4';
   var PF = window.HXPlatform, HLX = window.HLX, CC = window.HXMidiMap.CC;
 
   // ------------------------------------------------------------------ settings (kept in the browser)
@@ -1287,14 +1287,7 @@
     var node = function (k) { return slots.filter(function (x) { return x.kind === k; })[0]; };
     var posOf = function (row) { return slots.filter(function (x) { return x.row === row && (x.kind === 6 || x.kind === 7 || x.kind === 8); }); };
     var split = dsp.split || posOf(1).some(lvIsBlock);
-    chain.appendChild(h('div', { class: 'trow' }, h('span', { class: 'tl' }, 'A'),
-      node(0) ? lvNodeTile(node(0), 'IN') : null, posOf(0).map(lvTile), node(1) ? lvNodeTile(node(1), 'OUT') : null));
-    if (split || L.showB) {
-      chain.appendChild(h('div', { class: 'trow rowb' + (split ? '' : ' pending') }, h('span', { class: 'tl' }, 'B'),
-        split && node(2) ? lvNodeTile(node(2), '⑂') : h('span', { class: 'tile io ghostnode' }, '⑂'),
-        posOf(1).map(lvTile),
-        split && node(3) ? lvNodeTile(node(3), '⑃') : h('span', { class: 'tile io ghostnode' }, '⑃')));
-    }
+    chain.appendChild(lvChainGrid(node, posOf, split));
     var chainNote = split ? null : L.showB ? h('p', { class: 'muted small', style: 'margin:4px 0 0' }, 'Drag a block onto path B, or tap + there, to split the signal into two parallel paths.')
       : h('div', { class: 'row', style: 'margin-top:4px' }, h('button', { class: 'small', onclick: function () { L.showB = true; render(); } }, '⑂ Parallel path B…'));
     var fs = h('div', { class: 'fsstrip' });
@@ -1474,6 +1467,65 @@
     document.body.appendChild(bar);
     document.body.classList.add('hasfocus');
   }
+
+  /**
+   * The chain drawn like the pedal's screen: path A left to right from IN to OUT, path B under it,
+   * and the wires showing where the signal splits off and where it joins again. Every place has its
+   * own column, so a block on B sits under the A place it runs beside.
+   */
+  function lvChainGrid(node, posOf, split) {
+    var showB = split || L.showB;
+    var grid = h('div', { class: 'cgrid' + (showB ? ' two' : '') });
+    var col = function (x) { return x.row ? x.index - (L.p.dsps[0].splitIndex || 10) : x.index; }; // 1..8
+    function put(el, row, c) { el.style.gridRow = row; el.style.gridColumn = c; el.dataset.r = row; el.dataset.c = c; grid.appendChild(el); return el; }
+    if (node(0)) put(lvNodeTile(node(0), 'IN'), 1, 1);
+    posOf(0).forEach(function (x) { put(lvTile(x), 1, col(x) + 1); });
+    if (node(1)) put(lvNodeTile(node(1), 'OUT'), 1, 10);
+    if (showB) posOf(1).forEach(function (x) { put(lvTile(x), 2, col(x) + 1); });
+    // where the split and the merge sit along A: the pedal's own columns once split, else the ends
+    var sn = node(2), mn = node(3);
+    var sc = split && sn && sn.col ? sn.col : 0, mc = split && mn && mn.col ? mn.col : 9;
+    var marks = [];
+    if (showB) {
+      marks.push(h('button', { class: 'wnode split' + (L.sel === (sn && sn.slot) ? ' sel' : '') + (split ? '' : ' idle'), title: 'Split', disabled: !split || !sn,
+        onclick: function () { if (sn) { L.sel = sn.slot; L.picker = null; render(); } } }, '⑂'));
+      marks.push(h('button', { class: 'wnode merge' + (L.sel === (mn && mn.slot) ? ' sel' : '') + (split ? '' : ' idle'), title: 'Merge', disabled: !split || !mn,
+        onclick: function () { if (mn) { L.sel = mn.slot; L.picker = null; render(); } } }, '⑃'));
+      marks.forEach(function (m) { grid.appendChild(m); });
+    }
+    grid.__wire = function () { drawWires(grid, showB, split, sc, mc, marks); };
+    setTimeout(grid.__wire, 0);
+    return grid;
+  }
+  /** Draws the signal's wires behind the tiles, and puts the split and merge where the paths part and meet. */
+  function drawWires(grid, showB, split, sc, mc, marks) {
+    if (!grid.isConnected) return;
+    var old = grid.querySelector('svg.wires'); if (old) old.remove();
+    var NS = 'http://www.w3.org/2000/svg', W = grid.scrollWidth, H = grid.scrollHeight;
+    var svg = document.createElementNS(NS, 'svg'); svg.setAttribute('class', 'wires'); svg.setAttribute('width', W); svg.setAttribute('height', H);
+    var g0 = grid.getBoundingClientRect();
+    function cellX(c, side) { // the x of column c's left (0) / right (1) edge, from a tile in it
+      var t = grid.querySelector('[data-c="' + c + '"]'); if (!t) return null;
+      var r = t.getBoundingClientRect(); return (side ? r.right : r.left) - g0.left;
+    }
+    var rowY = function (row) { var t = grid.querySelector('[data-r="' + row + '"]'); if (!t) return 0; var r = t.getBoundingClientRect(); return r.top - g0.top + r.height / 2; };
+    var ya = rowY(1), yb = rowY(2);
+    var x0 = cellX(1, 1) || 0, x1 = cellX(10, 0) || W;
+    function line(d, cls) { var p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); p.setAttribute('class', cls); svg.appendChild(p); }
+    line('M' + x0 + ' ' + ya + 'H' + x1, 'wa');
+    if (showB) {
+      // the split sits in the gap after column sc (after IN when 0), the merge in the gap before column mc+1
+      var sx = sc > 0 ? ((cellX(sc + 1, 1) || x0) + (cellX(sc + 2, 0) || x1)) / 2 : (x0 + (cellX(2, 0) || x0)) / 2;
+      var mx = mc < 9 ? ((cellX(mc, 1) || x0) + (cellX(mc + 1, 0) || x1)) / 2 : ((cellX(9, 1) || x1) + x1) / 2;
+      if (!split) { sx = (x0 + (cellX(2, 0) || x0)) / 2; mx = ((cellX(9, 1) || x1) + x1) / 2; }
+      var r = 8;
+      line('M' + sx + ' ' + ya + 'V' + (yb - r) + 'Q' + sx + ' ' + yb + ' ' + (sx + r) + ' ' + yb + 'H' + (mx - r) + 'Q' + mx + ' ' + yb + ' ' + mx + ' ' + (yb - r) + 'V' + ya, 'wb' + (split ? '' : ' idle'));
+      if (marks[0]) { marks[0].style.left = sx + 'px'; marks[0].style.top = ((ya + yb) / 2) + 'px'; }
+      if (marks[1]) { marks[1].style.left = mx + 'px'; marks[1].style.top = ((ya + yb) / 2) + 'px'; }
+    }
+    grid.insertBefore(svg, grid.firstChild);
+  }
+  window.addEventListener('resize', function () { var g = document.querySelector('.cgrid'); if (g && g.__wire) g.__wire(); });
 
   /** Input, output, split and merge: small grey tiles that open their own settings. */
   function lvNodeTile(x, text) {

@@ -633,3 +633,19 @@ body.hasfocus #main { padding-bottom: 170px; }
   .chaintiles .tile { flex-basis: 54px; width: 54px; height: 54px; }
   .chaintiles .tile.io { height: 54px; }
 }
+
+/* the chain as a grid with wires: A on top, B under it, split and merge where the paths part and meet */
+.cgrid { position: relative; display: grid; grid-template-columns: 30px repeat(8, var(--tw, 60px)) 30px; grid-template-rows: var(--tw, 60px); gap: 34px 8px;
+  width: max-content; padding: 4px 4px 6px; }
+.cgrid.two { grid-template-rows: var(--tw, 60px) var(--tw, 60px); }
+.cgrid .tile { width: var(--tw, 60px); height: var(--tw, 60px); position: relative; z-index: 1; }
+.cgrid .tile.io { width: 30px; }
+.cgrid svg.wires { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 0; }
+.cgrid svg .wa, .cgrid svg .wb { fill: none; stroke: var(--muted); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; opacity: .6; }
+.cgrid svg .wb { stroke: var(--accent); opacity: .85; }
+.cgrid svg .wb.idle { stroke-dasharray: 5 6; opacity: .45; }
+.wnode { position: absolute; z-index: 2; width: 30px; height: 30px; min-height: 0; padding: 0; margin: -15px 0 0 -15px; border-radius: 50%; font: 700 14px/1 system-ui;
+  background: var(--panel); border: 2px solid var(--accent); color: var(--accent); }
+.wnode.idle { border-style: dashed; opacity: .6; }
+.wnode.sel { background: var(--accent); color: var(--accent-ink); }
+@media (max-width: 759px) { .cgrid { --tw: 54px; gap: 30px 6px; } }
