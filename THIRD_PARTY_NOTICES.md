@@ -67,3 +67,9 @@ resetting the USB device, closing the session cleanly) also draw on the protocol
 ## Barlow and Barlow Condensed (fonts)
 
 Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow). Licensed under the SIL Open Font License 1.1; the full text is in `web/fonts/OFL.txt`.
+
+---
+
+`web/js/nam.js` (NAM A2 Lite capture → IR conversion) is ported from **hxtra-editor**
+(https://github.com/danisommer/hxtra-editor, `crates/hxs-core/src/nam.rs`), GPL-3.0-or-later, which follows
+HXtra's `tools/nam2ir.py` (https://github.com/wisemandenny/hxtra).

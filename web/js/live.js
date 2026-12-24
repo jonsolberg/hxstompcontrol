@@ -200,6 +200,8 @@
     /** What's known about the model at a Helix.sym index. */
     model: function (index) {
       var d = this.data, e = d && d.syms[index];
+      // HXtra's own block, which HX Edit's files don't have
+      if (!e && index === 555 && this.hxtra) return { name: 'NAM A2 Lite', cat: 1, catName: CAT[1][0], color: CAT[1][1], params: null, sym: null, base: null, hxtra: true };
       if (!e) return { name: index == null ? '' : 'Model ' + index, cat: null, color: '#8b8f98', params: null, sym: null, base: null };
       var sv = splitVariant(e[0]), base = sv[0];
       var nm = d.names[e[0]] || d.names[base] || null;

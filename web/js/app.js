@@ -5,13 +5,13 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.6.19';
+  var VERSION = '0.6.20';
   var PF = window.HXPlatform, HLX = window.HLX, CC = window.HXMidiMap.CC;
 
   // ------------------------------------------------------------------ settings (kept in the browser)
   var KEY = PF.isDemo ? 'hx-settings-demo' : 'hx-settings';
   var DEF = {
-    model: 'stomp', ch: 1, numbering: 'bank', theme: 'auto', port: '',
+    model: 'stomp', ch: 1, numbering: 'bank', theme: 'auto', port: '', fw: 'auto',
     fs: [{ label: 'FS1', color: '#9a7bff' }, { label: 'FS2', color: '#3ccf6b' }, { label: 'FS3', color: '#ff4a3d' },
       { label: 'FS4', color: '#3b82f6' }, { label: 'FS5', color: '#f5a524' }],
     fsMode: 'latch',
@@ -192,11 +192,13 @@
   }
   function selectSnapshot(i) {
     if (!cc(CC.SNAPSHOT, i)) return;
-    if (i <= 3) S.snapshot = i;
+    if (i < 8) { S.snapshot = i; if (hxtra()) L.snapBank = i >= 3 ? 'B' : 'A'; }
     else if (S.snapshot != null) S.snapshot = (S.snapshot + (i === 8 ? 1 : -1) + snapCount()) % snapCount();
     syncFootswitches(); refreshDirect();
   }
-  function snapCount() { return CFG.model === 'xl' ? 4 : 3; }
+  function snapCount() { return hxtra() ? 6 : CFG.model === 'xl' ? 4 : 3; }
+  /** HXtra (modified HX Stomp firmware): set under System, or found on the pedal (see lvDetectFirmware). */
+  function hxtra() { return CFG.fw === 'hxtra' || (CFG.fw !== 'stock' && !!CFG.hxtraSeen && CFG.model !== 'xl'); }
 
   // ------------------------------------------------------------------ MIDI in
   function describe(m) {
@@ -233,10 +235,10 @@
     if (st === 0xC0) {
       S.seen.pc = true;
       if (m[1] < count()) { S.preset = m[1]; S.snapshot = null; syncFootswitches(); refreshDirect(); refreshPresetMarks(); }
-    } else if (st === 0xB0 && m[1] === CC.SNAPSHOT && m[2] <= 3) {
+    } else if (st === 0xB0 && m[1] === CC.SNAPSHOT && m[2] <= 5) {
       S.seen.cc69 = true; S.snapshot = m[2]; syncFootswitches(); refreshDirect();
       // the demo pedal has no MIDI of its own: tell its live side, as a real pedal would switch itself
-      if (PF.isDemo && L.conn && L.p && L.p.snapshot !== m[2]) lv('snapshot', { index: m[2] }, { dirty: false }).then(function () { lvRefresh(); });
+      if (PF.isDemo && L.conn && L.p && L.p.snapshot !== m[2] % 3) lv('snapshot', { index: hxtra() ? m[2] % 3 : m[2] }, { dirty: false }).then(function () { lvRefresh(); });
     }
   });
   function clockTick() {
@@ -277,7 +279,7 @@
           : S.midi.available() ? h('button', { class: 'primary small', onclick: function () { pop.remove(); connect(); } }, 'Connect') : null),
       h('p', { class: 'muted small' }, 'Set on the pedal: hold the PAGE knobs (or use HX Edit) › Global Settings › MIDI/Tempo. ✓ means the app has seen it working.'),
       check(conn, 'USB MIDI: On', 'Page 3. MIDI over the USB cable.'),
-      check(conn, 'MIDI Base Channel: ' + CFG.ch, 'Page 1. Must match the channel under System.'),
+      check(conn, 'MIDI Base Channel: ' + CFG.ch, liveAvailable() ? 'Page 1. The app reads it from the pedal and uses the same.' : 'Page 1. Must match the MIDI channel under System.'),
       check(false, 'MIDI PC Rx: USB or MIDI/USB', 'Page 3. Lets the app switch presets.'),
       check(S.seen.pc, 'MIDI PC Tx: USB or MIDI/USB', 'Page 3. The app follows preset changes on the pedal.'),
       check(S.seen.cc69, 'Snapshot CC Send: On', 'Page 4. The app follows snapshot changes on the pedal.'),
@@ -309,6 +311,7 @@
     render();
   }
   function render() {
+    if (LV) LV.Catalog.hxtra = hxtra();
     var m = $('main');
     m.innerHTML = '';
     var pages = { direct: pageDirect, presets: pagePresets, editor: pageEditor, midi: pageMidi, system: pageSystem, help: pageHelp };
@@ -1089,8 +1092,24 @@
   function lvSlots() { return L.p && L.p.dsps && L.p.dsps[0] ? L.p.dsps[0].slots : []; }
   function lvSlot(n) { return lvSlots().filter(function (x) { return x.slot === n; })[0] || null; }
   function lvIsBlock(x) { return x && (x.kind === 6 || x.kind === 7); }
-  function lvTake(r) { if (r && r.preset) { if (L.info && r.info && r.info.index !== L.info.index) L.undo = []; L.p = r.preset; L.info = r.info || L.info; if (L.sel != null && !lvSlot(L.sel)) L.sel = null; } }
-  function lvRefresh() { if (S.page === 'editor') render(); else if (S.page === 'direct') refreshLooperCard(); renderStatus(); }
+  function lvTake(r) { if (r && r.preset) { if (L.info && r.info && r.info.index !== L.info.index) { L.undo = []; L.snapBank = 'A'; } L.p = r.preset; L.info = r.info || L.info; if (L.sel != null && !lvSlot(L.sel)) L.sel = null; } }
+  /**
+   * Whether the pedal runs HXtra. The pedal reports the same firmware version either way, so the app looks at
+   * what it sends: a model HX Edit doesn't know, or a block with settings HX Edit doesn't have (HXtra adds some).
+   * Needs the model names from HX Edit; found once, it's remembered.
+   */
+  function lvDetectFirmware() {
+    if (CFG.fw === 'stock' || CFG.fw === 'hxtra' || CFG.hxtraSeen || PF.isDemo || !LV.Catalog.data || !L.p || !L.p.dsps || CFG.model === 'xl') return;
+    var hit = L.p.dsps.some(function (d) { return d.slots.some(function (x) {
+      if (x.kind !== 6 || x.model == null) return false;
+      var m = LV.Catalog.model(x.model);
+      return !m.sym || (m.params && x.params && x.params.length - m.params.length >= 2);
+    }); });
+    if (!hit) return;
+    CFG.hxtraSeen = true; saveSettings();
+    toast('This pedal runs HXtra: snapshots 4–6 and NAM captures are on (change it under System)');
+  }
+  function lvRefresh() { lvDetectFirmware(); if (S.page === 'editor') render(); else if (S.page === 'direct') refreshLooperCard(); renderStatus(); }
 
   async function liveConnect(quiet) {
     if (L.busy) return;
@@ -1105,6 +1124,14 @@
       if (!quiet) toast('Connected to the pedal for live editing');
     } catch (e) { L.err = e.message || String(e); if (!quiet) errToast(e); }
     L.busy = false; lvRefresh();
+    // the app uses the pedal's own MIDI channel
+    if (L.conn) lv('settings', {}, { dirty: false }).then(function (g) { if (g && typeof g === 'object') { L.globals = g; syncChannel(); } });
+  }
+  /** Takes the MIDI base channel from the pedal's Global Settings (setting 9, 0–15). */
+  function syncChannel() {
+    var g = L.globals && L.globals[9]; if (!g) return;
+    var ch = Math.round(g[1]) + 1;
+    if (ch >= 1 && ch <= 16 && ch !== CFG.ch) { CFG.ch = ch; saveSettings(); toast('MIDI channel ' + ch + ', as set on the pedal'); render(); }
   }
   function liveDisconnect() { LV.Link.close(); }
   /** Runs one command on the pedal; [reread] = the reply carries the preset as it is now. */
@@ -1361,8 +1388,14 @@
         h('button', { class: 'icon', title: 'Undo', disabled: !L.undo.length, onclick: lvUndo }, '↶'),
         h('button', { class: 'primary small', onclick: liveSave }, 'Save'),
         more),
-      h('div', { class: 'snaps' }, names.map(function (n, i) {
-        return h('button', { class: L.p.snapshot === i ? 'on' : '', title: 'Snapshot ' + (i + 1), onclick: function () { L.undo = []; lv('snapshot', { index: i }, { render: true, dirty: false }); } }, h('span', { class: 'snum' }, i + 1), h('span', { class: 'sname' }, n || 'Snapshot ' + (i + 1)));
+      h('div', { class: 'snaps' + (hxtra() ? ' six' : '') }, (hxtra() ? names.slice(0, 3).concat(['', '', '']) : names).map(function (n, i) {
+        // HXtra's snapshots 4–6 (bank B) can only be reached over MIDI CC 69 (values 3–5); the pedal reports them as 1–3
+        var cur = (L.snapBank === 'B' ? 3 : 0) + (L.p.snapshot || 0);
+        return h('button', { class: cur === i ? 'on' : '', title: 'Snapshot ' + (i + 1), onclick: function () {
+          L.undo = [];
+          if (i >= 3) { if (!cc(CC.SNAPSHOT, i)) { toast('Snapshots 4–6 need the MIDI connection too', 'err'); return; } L.snapBank = 'B'; S.snapshot = i; render(); return; }
+          L.snapBank = 'A'; lv('snapshot', { index: i }, { render: true, dirty: false });
+        } }, h('span', { class: 'snum' }, i + 1), h('span', { class: 'sname' }, n || 'Snapshot ' + (i + 1)));
       }))));
 
     // One picture of the chain, left to right like the pedal and HX Edit, and one place to edit the
@@ -2247,7 +2280,7 @@
   async function loadGlobals() {
     if (!await ensureLive()) return;
     var g = await lv('settings', {}, { dirty: false });
-    if (g && typeof g === 'object') { L.globals = g; render(); }
+    if (g && typeof g === 'object') { L.globals = g; syncChannel(); render(); }
   }
   function pedalSettingsCard() {
     var card = h('div', { class: 'card' }, h('div', { class: 'row nowrap' }, h('h2', { class: 'grow', style: 'margin:0' }, 'Pedal settings'),
@@ -2266,7 +2299,7 @@
       var knobs = h('div', { class: 'knobs krow' });
       rows.forEach(function (it) {
         var id = it[0], cur = g[id];
-        function write(v) { var val = [cur[0], cur[0] === 'i' ? Math.round(v) : v]; g[id] = val; return lv('setting', { id: id, value: val }, { dirty: false }); }
+        function write(v) { var val = [cur[0], cur[0] === 'i' ? Math.round(v) : v]; g[id] = val; var r = lv('setting', { id: id, value: val }, { dirty: false }); if (id === 9) syncChannel(); return r; }
         if (it[2] === 'knob') {
           knobs.appendChild(ctlKnob({ name: it[1], value: cur[1], min: it[3][0], max: it[3][1], fmt: it[3][2],
             parse: function (t) { return parseFloat(String(t).replace(',', '.')); }, onchange: write }));
@@ -2328,21 +2361,25 @@
     if (!await ensureLive()) return;
     if (!L.irs) await loadIrs();
     var used = {}; (L.irs || []).forEach(function (r) { used[r.slot] = r; });
-    var input = h('input', { type: 'file', accept: '.wav,audio/wav,audio/x-wav', style: 'display:none', onchange: async function () {
+    var input = h('input', { type: 'file', accept: '.wav,audio/wav,audio/x-wav' + (hxtra() ? ',.nam' : ''), style: 'display:none', onchange: async function () {
       var file = this.files && this.files[0]; input.remove(); if (!file) return;
       var ir;
-      try { ir = wavToIr(await file.arrayBuffer()); } catch (e) { errToast(e); return; }
+      var isNam = /\.nam$/i.test(file.name);
+      try {
+        if (isNam) { var c = HXNam.convert(await file.text()); ir = { base64: c.base64, rate: 48000, long: false, title: c.name }; }
+        else ir = wavToIr(await file.arrayBuffer());
+      } catch (e) { errToast(e); return; }
       var free = 0; while (used[free] && free < 128) free++;
       var where = await ask('Upload "' + file.name + '" to which IR place (1–128)?' + (free < 128 ? ' The first free one is ' + (free + 1) + '.' : ''), { input: String(Math.min(free, 127) + 1), max: 3, ok: 'Next' });
       if (where == null) return;
       var slot = parseInt(where, 10) - 1;
       if (!(slot >= 0 && slot < 128)) { toast('Pick a place from 1 to 128', 'err'); return; }
       if (used[slot] && !await ask('Place ' + (slot + 1) + ' holds "' + used[slot].name + '". Replace it? Presets that use it will use the new IR.', { ok: 'Replace', danger: true })) return;
-      var name = await ask('Name on the pedal', { input: file.name.replace(/\.wav$/i, '').slice(0, 31), max: 31, ok: 'Upload' });
+      var name = await ask('Name on the pedal', { input: (ir.title || file.name.replace(/\.(wav|nam)$/i, '')).slice(0, 31), max: 31, ok: 'Upload' });
       if (name == null) return;
       if (ir.rate !== 48000) toast('Converted from ' + ir.rate + ' Hz to 48 kHz');
       var d = await lv('irUpload', { slot: slot, name: name.slice(0, 31), data: ir.base64 }, { busy: true, dirty: false });
-      if (Array.isArray(d)) { L.irs = d; render(); toast('Uploaded IR ' + (slot + 1) + (ir.long ? ' (cut to the first 2048 samples, like HX Edit)' : '')); }
+      if (Array.isArray(d)) { L.irs = d; render(); toast((isNam ? 'Uploaded the capture to IR ' : 'Uploaded IR ') + (slot + 1) + (isNam ? ': pick it in a NAM A2 Lite block' : ir.long ? ' (cut to the first 2048 samples, like HX Edit)' : '')); }
     } });
     document.body.appendChild(input); input.click();
   }
@@ -2369,7 +2406,7 @@
       // read the list by itself the first time an IR block is selected
       if (x && L.conn && !L.irsAsked) { L.irsAsked = true; setTimeout(loadIrs, 0); }
       if (ip) add(card, h('p', { class: 'irnow' }, 'This block plays IR ', h('b', null, String(cur + 1).padStart(3, '0')), '.'));
-      add(card, h('div', { class: 'row' }, h('button', { onclick: loadIrs }, 'Show the list'), h('button', { onclick: irUpload }, 'Upload a WAV…')));
+      add(card, h('div', { class: 'row' }, h('button', { onclick: loadIrs }, 'Show the list'), h('button', { onclick: irUpload }, hxtra() ? 'Upload a WAV or .nam…' : 'Upload a WAV…')));
       return card;
     }
     if (!L.irs.length) add(card, h('p', { class: 'muted' }, 'No IRs on the pedal.'));
@@ -2396,8 +2433,8 @@
       list.appendChild(row);
     });
     add(card, list);
-    add(card, h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'primary', onclick: irUpload }, 'Upload a WAV…')));
-    add(card, h('p', { class: 'muted small' }, 'Mono or stereo WAV (the left channel is used), converted to 48 kHz and 2048 samples like HX Edit does. Writing IRs changes the pedal\'s memory: don\'t unplug it while it uploads.'));
+    add(card, h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'primary', onclick: irUpload }, hxtra() ? 'Upload a WAV or NAM capture…' : 'Upload a WAV…')));
+    add(card, h('p', { class: 'muted small' }, (hxtra() ? 'A .nam file must be an A2 Lite capture at 48 kHz; it plays in HXtra\'s NAM A2 Lite block. ' : '') + 'Mono or stereo WAV (the left channel is used), converted to 48 kHz and 2048 samples like HX Edit does. Writing IRs changes the pedal\'s memory: don\'t unplug it while it uploads.'));
     return card;
   }
 
@@ -2724,7 +2761,7 @@
         h('div', { class: 'sendgrid' },
           h('span', null, 'Program'), pcIn, h('span'), h('button', { disabled: !S.midi.connected, onclick: function () { selectPreset(+pcIn.value); } }, 'Send PC'),
           h('span', null, 'CC / value'), ccN, ccV, h('button', { disabled: !S.midi.connected, onclick: function () { cc(+ccN.value, +ccV.value); } }, 'Send CC')),
-        h('p', { class: 'muted small', style: 'margin:8px 0 0' }, 'On MIDI channel ' + CFG.ch + ' (change it under System).')),
+        h('p', { class: 'muted small', style: 'margin:8px 0 0' }, 'On MIDI channel ' + CFG.ch + (liveAvailable() ? ', as on the pedal.' : ' (change it under System).'))),
       h('div', { class: 'card' }, h('div', { class: 'row' }, h('h2', { class: 'grow', style: 'margin:0' }, 'Monitor'),
         h('button', { class: S.logPaused ? 'on' : '', onclick: function () { S.logPaused = !S.logPaused; this.classList.toggle('on', S.logPaused); } }, 'Pause'),
         h('button', { onclick: function () { S.log = []; renderMonitor(); } }, 'Clear')),
@@ -2752,9 +2789,10 @@
     var ports = (S.midi.ports || []).map(function (n) { return [n, n]; });
     var form = h('div', { class: 'form' },
       'Pedal', sel('model', [['stomp', 'HX Stomp (126 presets, 3 snapshots)'], ['xl', 'HX Stomp XL (128 presets, 4 snapshots)']], function () { CFG.names = null; names(); }),
-      'MIDI channel', sel('ch', chs),
+      liveAvailable() ? null : 'MIDI channel', liveAvailable() ? null : sel('ch', chs),
       'Footswitches', sel('fsMode', [['latch', 'Latching: tap on, tap off (like most effects)'], ['momentary', 'Momentary: on while held']], render),
       'Preset numbers', sel('numbering', [['bank', 'Banks (00A, 00B, 00C …)'], ['num', 'Numbers (000–125)']]),
+      'Firmware', sel('fw', [['auto', 'Find out from the pedal' + (CFG.model !== 'xl' && CFG.hxtraSeen ? ' (HXtra found)' : '')], ['stock', 'Line 6 (stock)'], ['hxtra', 'HXtra']], render),
       'Theme', sel('theme', [['auto', 'Like the system'], ['light', 'Light'], ['dark', 'Dark']], applyTheme),
       PF.isAndroid ? null : 'MIDI device', PF.isAndroid ? null : h('div', { class: 'row' }, sel('port', [['', 'Find the HX Stomp by itself']].concat(ports)),
         h('button', { onclick: function () { S.midi.disconnect(); connect(CFG.port); } }, 'Connect')));
@@ -2822,7 +2860,7 @@
   function midiTableCard() {
     var rows = window.HXMidiMap.TABLE.map(function (r) { return h('tr', null, h('td', null, String(r[0])), h('td', null, r[1]), h('td', null, r[2])); });
     var body = h('div', { style: 'display:none' },
-      h('p', { class: 'muted small' }, 'Program Change 0–125 picks a preset; these CCs do the rest, on the channel set under System.'),
+      h('p', { class: 'muted small' }, 'Program Change 0–125 picks a preset; these CCs do the rest, on the pedal\'s MIDI base channel.'),
       h('table', { class: 'grid' }, h('tbody', null, h('tr', null, h('th', null, 'CC'), h('th', null, 'Values'), h('th', null, 'What it does')), rows)));
     var btn = h('button', { class: 'small', onclick: function () { var open = body.style.display === 'none'; body.style.display = open ? '' : 'none'; btn.textContent = open ? 'Hide' : 'Show'; } }, 'Show');
     return h('div', { class: 'card helpcard' }, h('div', { class: 'row nowrap' }, h('h2', { class: 'grow', style: 'margin:0' }, 'MIDI messages Direct sends'), btn), body);

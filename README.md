@@ -30,6 +30,7 @@ Play and edit a **Line 6 HX Stomp** from your phone or browser over USB.
 - **Pedal settings** (Android app) – Global Settings and Global EQ. The user IRs (upload WAV, rename, delete) are under a selected IR block in the editor.
 - **MIDI** – monitor and send your own messages.
 - **System** – the pedal's Global Settings and the app's settings. The connection button at the top shows the pedal setup the app needs.
+- **HXtra** – with the [HXtra](https://github.com/wisemandenny/hxtra) firmware: snapshots 4–6 and NAM A2 Lite captures (.nam) uploaded as IRs. Found on the pedal or set under System.
 - **Demo** – add `?demo` to the address to try it without a pedal.
 
 ## Model names for live editing
@@ -64,7 +65,7 @@ Web: plain HTML/CSS/JS in [`web/`](web), no build step. Android: bundles `web/` 
 ## Credits
 
 USB protocol from [OpenHX](https://github.com/allansomensi/openhx) and [fretwire](https://github.com/john-baxter-dev/fretwire) (MIT);
-safety notes from [TonePush](https://github.com/crmne/tonepush) and [hxtra-editor](https://github.com/danisommer/hxtra-editor);
+safety notes from [TonePush](https://github.com/crmne/tonepush) and [hxtra-editor](https://github.com/danisommer/hxtra-editor) (GPL-3.0, also the NAM capture conversion);
 fonts Barlow (OFL). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Line 6, HX Stomp, HX Edit and Helix are trademarks of Yamaha Guitar Group, Inc.
 
 ## Support
