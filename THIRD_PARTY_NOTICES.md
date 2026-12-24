@@ -63,3 +63,7 @@ The rules for keeping the pedal responsive (reading and acknowledging its notifi
 resetting the USB device, closing the session cleanly) also draw on the protocol notes of **TonePush**
 (https://github.com/crmne/tonepush, MIT, © 2026 Carmine Paolino) and **hxtra-editor**
 (https://github.com/danisommer/hxtra-editor, GPL-3.0). No code was copied from either.
+
+## Barlow and Barlow Condensed (fonts)
+
+Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow). Licensed under the SIL Open Font License 1.1; the full text is in `web/fonts/OFL.txt`.

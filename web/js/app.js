@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.4.8';
+  var VERSION = '0.5.0';
   var PF = window.HXPlatform, HLX = window.HLX, CC = window.HXMidiMap.CC;
 
   // ------------------------------------------------------------------ settings (kept in the browser)
@@ -1548,8 +1548,8 @@
     P.post.forEach(function (x) { put(cell(x), col('b'), 1); });
     if (P.output) put(lvJack(P.output, 'OUT'), col('io'), 1);
     var nb = cols.filter(function (w) { return w === 'b'; }).length;
-    var grid = h('div', { class: 'cgrid cg2' + (split ? ' two' : '') + (nb <= 4 ? ' roomy' : '') });
-    grid.style.gridTemplateColumns = cols.map(function (w) { return w === 'io' ? '24px' : w === 'n' ? '26px' : 'minmax(0, 120px)'; }).join(' ');
+    var grid = h('div', { class: 'cgrid' + (split ? ' two' : '') + (nb <= 4 ? ' roomy' : '') });
+    grid.style.gridTemplateColumns = cols.map(function (w) { return w === 'io' ? (innerWidth <= 600 ? '0px' : '24px') : w === 'n' ? (innerWidth <= 600 ? '18px' : '24px') : 'minmax(0, 1fr)'; }).join(' ');
     grid.style.setProperty('--cols', cols.filter(function (w) { return w === 'b'; }).length);
     cells.forEach(function (c) { grid.appendChild(c); });
     if (split) grid.appendChild(h('span', { class: 'lanetag', style: 'grid-column:' + first + ';grid-row:2' }));
@@ -1574,8 +1574,9 @@
     svg.setAttribute('width', grid.scrollWidth); svg.setAttribute('height', grid.scrollHeight);
     function mid(el) { var r = el.getBoundingClientRect(); return { x: r.left - g0.left + r.width / 2, y: r.top - g0.top + r.height / 2 }; }
     function line(d, cls) { var p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); p.setAttribute('class', cls); svg.appendChild(p); }
-    var ends = grid.querySelectorAll('.jack');
-    var a = ends.length ? mid(ends[0]) : { x: 0, y: 30 }, z = ends.length > 1 ? mid(ends[ends.length - 1]) : { x: grid.scrollWidth, y: a.y };
+    var ends = [].filter.call(grid.querySelectorAll('.jack'), function (e) { return e.offsetWidth > 0; });
+    var t1 = grid.querySelector('[data-r="1"] .tile, .tile[data-r="1"], .chainempty'), y1 = t1 ? mid(t1).y : 30;
+    var a = ends.length ? mid(ends[0]) : { x: 0, y: y1 }, z = ends.length > 1 ? mid(ends[ends.length - 1]) : { x: grid.scrollWidth, y: y1 };
     line('M' + a.x + ' ' + a.y + 'H' + z.x, 'wa');
     if (fork && merge) {
       var f = mid(fork), m = mid(merge), bt = grid.querySelector('[data-r="2"] .tile') || grid.querySelector('.lanetag');
@@ -2353,8 +2354,6 @@
 
   applyTheme();
   document.body.insertAdjacentHTML('beforeend', '<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>' +
-    '<radialGradient id="hxKnobCap" cx="40%" cy="30%" r="75%"><stop offset="0" stop-color="#5b616c"/><stop offset=".55" stop-color="#2c3037"/><stop offset="1" stop-color="#15171b"/></radialGradient>' +
-    '<radialGradient id="hxKnobTop" cx="45%" cy="35%" r="70%"><stop offset="0" stop-color="#3d424b"/><stop offset="1" stop-color="#202328"/></radialGradient>' +
     '</defs></svg>');
   if (LV) LV.Catalog.load().then(function () { L.catLoaded = true; if (S.page === 'editor') render(); });
   var start = (location.hash || '').replace('#', '');
