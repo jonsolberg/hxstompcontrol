@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.6.9';
+  var VERSION = '0.6.10';
   var PF = window.HXPlatform, HLX = window.HLX, CC = window.HXMidiMap.CC;
 
   // ------------------------------------------------------------------ settings (kept in the browser)
@@ -282,6 +282,8 @@
     m.innerHTML = '';
     var pages = { direct: pageDirect, presets: pagePresets, editor: pageEditor, midi: pageMidi, system: pageSystem, help: pageHelp };
     m.appendChild((pages[S.page] || pageDirect)());
+    // size the pedal drawing before the first paint, so it never shows at full size
+    var pw = m.querySelector('.hxwrap'), pp = pw && pw.querySelector('.hxpanel'); if (pp) fitPanel(pw, pp);
     m.scrollTop = 0;
   }
   var HTTPS = 'https://jonsolberg.github.io/hxstompcontrol/';
@@ -352,6 +354,7 @@
       at(460, 440, h('span', { class: 'seamshade' })),
       [0, 1, 2].map(function (i) { return at([140, 460, 780][i], 545, footswitch(i, fs[i])); }));
     var wrap = h('div', { class: 'hxwrap' }, panel);
+    if (S.panelFit) { panel.style.transform = 'scale(' + S.panelFit.s + ')'; panel.style.top = S.panelFit.top; panel.style.left = S.panelFit.left; wrap.style.height = S.panelFit.h; }
     add(page, wrap);
     setTimeout(function () { fitPanel(wrap, panel); }, 0);
 
@@ -384,19 +387,7 @@
         h('div', { class: 'snaplabel' }, 'Snapshot'),
         snapBtns),
 
-      h('div', { class: 'card looper' + (looperOk() ? '' : ' off'), id: 'looperCard' },
-        h('div', { class: 'row nowrap' }, h('h3', { style: 'margin:0', class: 'grow' }, 'Looper'),
-          h('span', { class: 'lstate ' + (S.looper.state || ''), id: 'looperState' }, looperState)),
-        h('div', { class: 'ltransport' },
-          lbtn('rec', 'Record', 'Record (CC 60 = 127)', lp('rec', function () { cc(CC.LOOPER_REC, 127); })),
-          lbtn('dub', 'Overdub', 'Overdub (CC 60 = 0)', lp('dub', function () { cc(CC.LOOPER_REC, 0); })),
-          lbtn('play', 'Play', 'Play (CC 61 = 127)', lp('play', function () { cc(CC.LOOPER_PLAY, 127); })),
-          lbtn('stop', 'Stop', 'Stop (CC 61 = 0)', lp('stop', function () { cc(CC.LOOPER_PLAY, 0); })),
-          lbtn('once', 'Once', 'Play once (CC 62)', lp('once', function () { cc(CC.LOOPER_ONCE, 127); })),
-          lbtn('undo', 'Undo', 'Undo / redo (CC 63)', function () { cc(CC.LOOPER_UNDO, 127); }),
-          ltoggle('rev', 'Reverse', S.looper.rev, function (on) { S.looper.rev = on; cc(CC.LOOPER_REV, on ? 127 : 0); }),
-          ltoggle('half', 'Half', S.looper.half, function (on) { S.looper.half = on; cc(CC.LOOPER_HALF, on ? 127 : 0); })),
-        looperOk() ? null : h('p', { class: 'muted small', style: 'margin:8px 0 0' }, S.midi.connected && hasLooper() === null ? 'Checking the preset for a Looper block…' : 'Add a Looper block to the preset to use it.')),
+      looperCard(),
 
       h('div', { class: 'card tempocard' }, h('div', { class: 'row nowrap' }, h('h3', { style: 'margin:0', class: 'grow' }, 'Tempo'),
           h('span', { class: 'muted small', id: 'clockIn' }, S.clockIn ? S.clockIn.toFixed(1) + ' BPM from the pedal' : '')),
@@ -450,6 +441,7 @@
     // the boxes below the pedal line up with its edges
     document.documentElement.style.setProperty('--pedalw', Math.round(W * s) + 'px');
     wrap.style.height = Math.ceil((H + TOP) * s) + 'px';
+    S.panelFit = { s: s, top: panel.style.top, left: panel.style.left, h: wrap.style.height };
   }
   window.addEventListener('resize', function () { var w = document.querySelector('.hxwrap'), p = document.querySelector('.hxpanel'); if (w && p) fitPanel(w, p); });
   function hw(text, title, fn, id) {
@@ -486,16 +478,38 @@
   var FS_MODES = [['stomp', 'Stomp', 0], ['scroll', 'Scroll', 1], ['preset', 'Preset', 2], ['snapshot', 'Snapshot', 3]];
   function modeButton(conn) {
     var cur = FS_MODES.filter(function (m) { return m[0] === S.fsMode; })[0];
-    var b = ibtn('modeBtn', cur ? 'm_' + cur[0] : 'mode', cur ? cur[1] : 'Mode', 'Footswitch mode (CC 71)', function () {
-      popMenu(b, FS_MODES.map(function (m) {
-        return [m[1] + ' mode', function () { S.fsMode = m[0]; cc(CC.MODE, m[2]); render(); }, false, S.fsMode === m[0]];
-      }).concat([['Next mode', function () { S.fsMode = null; cc(CC.MODE, 4); render(); }]]));
+    // a tap steps to the next mode (sent as that mode's own value, so the button always shows the right one)
+    var b = ibtn('modeBtn', cur ? 'm_' + cur[0] : 'mode', cur ? cur[1] : 'Mode', 'Footswitch mode: tap for the next one (CC 71)', function () {
+      var i = FS_MODES.indexOf(cur), next = FS_MODES[(i + 1) % FS_MODES.length];
+      S.fsMode = next[0]; cc(CC.MODE, next[2]);
+      var nb = modeButton(conn); b.parentNode.replaceChild(nb, b);
     });
     b.disabled = !conn;
     return b;
   }
   function ibtn(id, icon, text, title, fn) {
     return h('button', { id: id, class: 'ib', disabled: !S.midi.connected, title: title, onclick: function (e) { buzz(); fn(e); } }, ico(icon), h('span', null, text));
+  }
+  function looperCard() {
+    var lp = function (k, fn) { return function () { fn(); S.looper.state = k; refreshLooper(); }; };
+    var looperState = { rec: 'Recording', dub: 'Overdubbing', play: 'Playing', stop: 'Stopped', once: 'Playing once' }[S.looper.state] || 'Ready';
+    return h('div', { class: 'card looper' + (looperOk() ? '' : ' off'), id: 'looperCard' },
+        h('div', { class: 'row nowrap' }, h('h3', { style: 'margin:0', class: 'grow' }, 'Looper'),
+          h('span', { class: 'lstate ' + (S.looper.state || ''), id: 'looperState' }, looperState)),
+        h('div', { class: 'ltransport' },
+          lbtn('rec', 'Record', 'Record (CC 60 = 127)', lp('rec', function () { cc(CC.LOOPER_REC, 127); })),
+          lbtn('dub', 'Overdub', 'Overdub (CC 60 = 0)', lp('dub', function () { cc(CC.LOOPER_REC, 0); })),
+          lbtn('play', 'Play', 'Play (CC 61 = 127)', lp('play', function () { cc(CC.LOOPER_PLAY, 127); })),
+          lbtn('stop', 'Stop', 'Stop (CC 61 = 0)', lp('stop', function () { cc(CC.LOOPER_PLAY, 0); })),
+          lbtn('once', 'Once', 'Play once (CC 62)', lp('once', function () { cc(CC.LOOPER_ONCE, 127); })),
+          lbtn('undo', 'Undo', 'Undo / redo (CC 63)', function () { cc(CC.LOOPER_UNDO, 127); }),
+          ltoggle('rev', 'Reverse', S.looper.rev, function (on) { S.looper.rev = on; cc(CC.LOOPER_REV, on ? 127 : 0); }),
+          ltoggle('half', 'Half', S.looper.half, function (on) { S.looper.half = on; cc(CC.LOOPER_HALF, on ? 127 : 0); })),
+        looperOk() ? null : h('p', { class: 'muted small', style: 'margin:8px 0 0' }, S.midi.connected && hasLooper() === null ? 'Checking the preset for a Looper block…' : 'Add a Looper block to the preset to use it.'));
+  }
+  /** Re-draws only the looper card (when the pedal's preset changes), not the whole page. */
+  function refreshLooperCard() {
+    var old = $('looperCard'); if (old && old.parentNode) old.parentNode.replaceChild(looperCard(), old);
   }
   /** Whether the current preset has a Looper block: true / false, or null when the app can't tell. */
   function hasLooper() {
@@ -1100,7 +1114,7 @@
   function lvSlot(n) { return lvSlots().filter(function (x) { return x.slot === n; })[0] || null; }
   function lvIsBlock(x) { return x && (x.kind === 6 || x.kind === 7); }
   function lvTake(r) { if (r && r.preset) { if (L.info && r.info && r.info.index !== L.info.index) L.undo = []; L.p = r.preset; L.info = r.info || L.info; if (L.sel != null && !lvSlot(L.sel)) L.sel = null; } }
-  function lvRefresh() { if (S.page === 'editor' || S.page === 'direct') render(); renderStatus(); }
+  function lvRefresh() { if (S.page === 'editor') render(); else if (S.page === 'direct') refreshLooperCard(); renderStatus(); }
 
   async function liveConnect(quiet) {
     if (L.busy) return;
