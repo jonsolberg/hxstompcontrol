@@ -794,3 +794,42 @@ nav.tabs button.on { border-bottom-color: var(--text); font-weight: 700; }
   padding: 8px 12px; font: 500 16px/1.2 "Barlow", sans-serif; border-left: 3px solid var(--bc); }
 .blist .pick.cur { background: var(--panel2); font-weight: 600; }
 .blist .pick.cur { box-shadow: none; border-bottom: 1px solid var(--line); outline: none; }
+
+/* ================================================================= tidy (0.5.2): one size for each kind of button */
+:root { --bh: 42px; --bh-s: 36px; }
+button { min-height: var(--bh); padding: 0 14px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+button.small { min-height: var(--bh-s); padding: 0 11px; }
+button.icon { width: var(--bh); min-width: var(--bh); padding: 0; }
+nav.tabs button, .pr .more, .pr .star, .bcat, .blist .pick, .popmenu button, .tile, .wnode, .jack, .knobs button, .kv { min-height: 0; }
+.popmenu button { justify-content: flex-start; }
+/* the preset/edit bars: all their buttons as tall as the search field */
+.lvbar .row > button, .lvbar .row > input { height: var(--bh); min-height: var(--bh); }
+.lvbar .row > button.small, .lvbar .row > button.icon { width: auto; min-width: var(--bh); padding: 0 10px; font-size: 16px; }
+.lvbar .pnum { height: 30px !important; min-height: 30px !important; min-width: 0 !important; padding: 0 8px !important; font-size: 14px; }
+.lvbar .snaps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 10px; }
+.lvbar .snaps button { min-height: var(--bh); }
+/* Direct: the six function buttons in one even row */
+.ibar { grid-template-columns: repeat(6, 1fr) !important; gap: 4px; }
+.ibar > button { min-height: 58px; padding: 4px 0; flex-direction: column; gap: 3px; font-size: 13px; }
+/* inspector: the block's actions in one even row */
+.hxinsp .ihead > .ia-fs { flex: none; min-width: 52px; }
+.factions { display: flex; flex-wrap: nowrap; gap: 6px; padding: 10px 0 0; }
+.factions button { flex: 0 0 var(--bh); width: var(--bh); padding: 0; min-height: var(--bh); }
+.factions button.ia-wide { flex: 1 1 0; width: auto; padding: 0 8px; }
+.factions button.ia-del { margin-left: auto; }
+.krow { border-top: 0; }
+.chainnote button { flex: none; }
+/* toasts above the bottom navigation */
+#toasts { bottom: calc(76px + env(safe-area-inset-bottom)); }
+@media (min-width: 761px) { #toasts { bottom: 20px; } }
+.toast { border-radius: var(--radius); font-family: var(--cond); font-size: 15px; }
+
+.sendgrid { display: grid; grid-template-columns: auto 1fr 1fr auto; gap: 8px 8px; align-items: center; }
+.sendgrid input { min-width: 0; width: 100%; height: var(--bh); }
+.sendgrid button { min-width: 88px; }
+.lvbar .row > button.small { padding: 0 8px; min-width: var(--bh); }
+.lvbar .row > input[type=search] { flex: 1 1 auto; min-width: 90px !important; }
+@media (min-width: 761px) { .factions button.ia-wide { flex: 0 1 200px; } }
+.lvbar .row > button { flex: none; }
+.lvbar .row > button.small { width: auto; min-width: var(--bh); padding: 0 9px !important; }
+.lvbar .row > button.small > svg { margin: 0; }

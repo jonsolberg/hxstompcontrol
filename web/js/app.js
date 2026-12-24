@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.5.1';
+  var VERSION = '0.5.2';
   var PF = window.HXPlatform, HLX = window.HLX, CC = window.HXMidiMap.CC;
 
   // ------------------------------------------------------------------ settings (kept in the browser)
@@ -793,7 +793,7 @@
         h('button', { class: 'small', title: 'Show the current preset', disabled: S.preset == null, onclick: function () { var c = document.querySelector('.pr.cur'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'center' }); } }, '◎'),
         PF.Pedal.available() ? h('button', { class: 'small', title: 'Read the names from the pedal', onclick: readNames }, '⟳') : null,
         more),
-      h('p', { class: 'muted small', style: 'margin:6px 0 0' }, 'Tap to switch · ⋯ for rename' + (liveAvailable() ? ', copy, move, swap and delete' : '') + ' · ★ favourites')));
+      h('p', { class: 'muted small', style: 'margin:6px 0 0' }, 'Tap to switch · ⋯ more · ★ favourite')));
     var banks = h('div', { class: 'banks', id: 'banks' });
     add(page, banks);
     setTimeout(function () { drawBanks(); var c = document.querySelector('.pr.cur'); if (c) c.scrollIntoView({ block: 'center' }); }, 0);
@@ -1319,7 +1319,7 @@
     chain.appendChild(lvChainGrid());
     var addBtn = h('button', { class: 'small', onclick: function () { lvAddMenu(addBtn); } }, '+ Add block');
     var chainNote = h('div', { class: 'row chainnote' }, addBtn,
-      h('span', { class: 'muted small grow' }, lvParts().split ? 'Tap where the paths part or meet to set the split and the mix' : 'Hold a block and drag it onto another to swap them'));
+      h('span', { class: 'muted small grow' }, 'Double-tap: on/off · Hold and drag: swap'));
     var fs = h('div', { class: 'fsstrip' });
     for (var n = 1; n <= 5; n++) {
       var on = slots.filter(function (x) { return lvIsBlock(x) && x.fs === n; });
@@ -1330,13 +1330,16 @@
           return h('button', { class: x.on === false ? 'off' : '', onclick: function () { L.sel = x.slot; L.picker = null; render(); } }, x.label || m.name);
         }) : h('span', { class: 'muted' }, '—')));
     }
-    add(page, h('div', { class: 'card lvchain' }, chain, chainNote, fs));
+    add(page, h('div', { class: 'card lvchain' }, chain, chainNote));
 
     // the selected block, like HX Edit's inspector
     var sel = L.sel != null ? lvSlot(L.sel) : null;
+    if (!sel || !(lvIsBlock(sel) || (sel.kind >= 0 && sel.kind <= 3))) {
+      sel = lvSlots().filter(lvIsBlock)[0] || null; L.sel = sel ? sel.slot : null;
+      if (sel) setTimeout(function () { var t = document.querySelector('.cgrid .cell.sel, .cgrid .tile[data-drop="' + sel.slot + '"]'); }, 0);
+    }
     if (sel && lvIsBlock(sel)) add(page, lvInspector(sel));
     else if (sel && sel.kind >= 0 && sel.kind <= 3) add(page, lvNodeInspector(sel));
-    else add(page, h('p', { class: 'muted small lvhint' }, 'Tap a block to edit it · tap it twice to turn it on or off'));
     if (L.picker) add(page, pickerSheet());
     add(page, catalogCard());
   }
@@ -1363,10 +1366,9 @@
     var actions = h('div', { class: 'factions' },
       h('button', { disabled: !lvStepTarget(x, -1), title: 'Move left', onclick: function () { var t = lvStepTarget(x, -1); if (t) lvDrop(x.slot, t.slot); } }, '◀'),
       h('button', { disabled: !lvStepTarget(x, 1), title: 'Move right', onclick: function () { var t = lvStepTarget(x, 1); if (t) lvDrop(x.slot, t.slot); } }, '▶'),
-      lvFsButton(x),
-      other >= 0 ? h('button', { onclick: function () { L.undo = []; lvSwapKeep(x.slot, other, paired ? x.paired : -1); } }, m.variant === 'Mono' ? 'Make stereo' : 'Make mono') : null,
-      h('button', { onclick: function () { lvToPath(x, x.row ? 0 : 1); } }, 'To path ' + (x.row ? 'A' : 'B')),
-      h('button', { class: 'dangerish', onclick: async function () { if (await ask('Remove ' + m.name + ' from the preset?', { ok: 'Remove', danger: true })) { L.sel = null; L.undo = []; lv('delete', { slot: x.slot }, { busy: true }); } }, title: 'Remove the block' }, '🗑'));
+      other >= 0 ? h('button', { class: 'ia-wide', onclick: function () { L.undo = []; lvSwapKeep(x.slot, other, paired ? x.paired : -1); } }, m.variant === 'Mono' ? 'Make stereo' : 'Make mono') : null,
+      h('button', { class: 'ia-wide', onclick: function () { lvToPath(x, x.row ? 0 : 1); } }, 'To path ' + (x.row ? 'A' : 'B')),
+      h('button', { class: 'dangerish ia-del', onclick: async function () { if (await ask('Remove ' + m.name + ' from the preset?', { ok: 'Remove', danger: true })) { L.sel = null; L.undo = []; lv('delete', { slot: x.slot }, { busy: true }); } }, title: 'Remove the block' }, '🗑'));
     add(body, actions);
     if (paired) add(body, h('div', { class: 'seg tabs2' },
       h('button', { class: showCab ? '' : 'on', onclick: function () { L.cabTab = false; L.focus = null; render(); } }, m.name),
@@ -1386,7 +1388,8 @@
           render();
         }];
       }));
-    } }, x.fs ? 'FS' + x.fs + ' ▾' : 'Footswitch ▾');
+    } }, x.fs ? 'FS' + x.fs : 'FS –');
+    b.className = 'ia-fs'; b.title = 'Which footswitch turns this block on and off';
     return b;
   }
 
@@ -1661,7 +1664,7 @@
     var card = h('div', { class: 'card insp', id: 'blockCard', style: '--bc:#8b8f98' });
     add(card, h('div', { class: 'row nowrap ihead' },
       h('div', { class: 'model grow' }, h('span', { class: 'cat' }, x.kind <= 1 ? 'Path A' : 'Paths A and B'), h('span', { class: 'mn' }, title)),
-      h('button', { class: 'icon', title: 'Close', onclick: function () { L.sel = null; render(); } }, '✕')));
+      null));
     if (x.kind === 0) {
       var srcs = [[1, 'Main L/R'], [4, 'Return L/R'], [6, 'USB 5/6']];
       add(card, h('div', { class: 'row', style: 'margin-top:8px' }, h('span', { class: 'muted small' }, 'Source'),
@@ -1777,11 +1780,10 @@
     return h('div', { class: 'card insp hxinsp', id: 'blockCard', style: '--bc:' + nm.color },
       h('div', { class: 'row nowrap ihead' },
         h('button', { class: 'fpwr' + (on ? ' lit' : ''), title: on ? 'Turn off' : 'Turn on', onclick: function () { lvBypass(x, !on); } }, '⏻'),
-        h('span', { class: 'iicon' }, catIcon(x.kind === 7 ? 15 : nm.cat)),
         h('button', { class: 'model grow', disabled: x.kind !== 6, title: 'Change the model', onclick: function () { openPicker('swap', x.slot); } },
           h('span', { class: 'cat' }, (nm.catName || 'Block') + (nm.variant ? ' · ' + nm.variant : '') + ' · path ' + (x.row ? 'B' : 'A')),
           h('span', { class: 'mn' }, nm.name, x.kind === 6 ? ' ▾' : '')),
-        h('button', { class: 'icon', title: 'Close', onclick: function () { L.sel = null; L.focus = null; render(); } }, '✕')),
+        lvFsButton(x)),
       knobs);
   }
 
@@ -2220,9 +2222,9 @@
     var ccN = h('input', { type: 'number', min: 0, max: 127, value: 69 }), ccV = h('input', { type: 'number', min: 0, max: 127, value: 0 });
     return h('div', { class: 'page' }, notConnectedNote(),
       h('div', { class: 'card' }, h('h2', null, 'Send'),
-        h('div', { class: 'row' }, 'Program change', pcIn, h('button', { disabled: !S.midi.connected, onclick: function () { selectPreset(+pcIn.value); } }, 'Send'),
-          h('span', { style: 'width:20px' }), 'CC', ccN, 'value', ccV,
-          h('button', { disabled: !S.midi.connected, onclick: function () { cc(+ccN.value, +ccV.value); } }, 'Send')),
+        h('div', { class: 'sendgrid' },
+          h('span', null, 'Program'), pcIn, h('span'), h('button', { disabled: !S.midi.connected, onclick: function () { selectPreset(+pcIn.value); } }, 'Send PC'),
+          h('span', null, 'CC / value'), ccN, ccV, h('button', { disabled: !S.midi.connected, onclick: function () { cc(+ccN.value, +ccV.value); } }, 'Send CC')),
         h('p', { class: 'muted small', style: 'margin:8px 0 0' }, 'On MIDI channel ' + CFG.ch + ' (change it under System).')),
       h('div', { class: 'card' }, h('div', { class: 'row' }, h('h2', { class: 'grow', style: 'margin:0' }, 'Monitor'),
         h('button', { class: S.logPaused ? 'on' : '', onclick: function () { S.logPaused = !S.logPaused; this.classList.toggle('on', S.logPaused); } }, 'Pause'),
