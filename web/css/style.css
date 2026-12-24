@@ -926,3 +926,8 @@ nav.tabs button, .pr .more, .pr .star, .bcat, .blist .pick, .popmenu button, .ti
 .hxpanel .jack.usb { width: 18px; height: 6px; border-radius: 2px; }
 .hxpanel .jack.side { width: 7px; height: 30px; }
 .hxpanel .jack.side.din { width: 7px; height: 44px; border-radius: 3px; }
+.colors { flex-wrap: wrap; gap: 8px; }
+.colors button { width: 34px; height: 34px; min-width: 34px; min-height: 34px; flex: none; border-radius: 50%; }
+.colors button.sel { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--text); border-color: transparent; }
+.colors { display: grid; grid-template-columns: repeat(8, minmax(0, 34px)); gap: 8px; }
+.colors button { width: 100%; min-width: 0; height: auto; min-height: 0; aspect-ratio: 1; }

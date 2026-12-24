@@ -39,7 +39,7 @@ The pedal sends models as numbers; the names come from your own HX Edit. The app
    [Prepare-HX-model-names.cmd](https://github.com/jonsolberg/hxstompcontrol/releases/latest/download/Prepare-HX-model-names.cmd)
    and double-click it. It makes `HX Stomp model names.zip` on the desktop. (If Windows warns: *More info › Run anyway*.)
 2. Copy the zip to the phone.
-3. In the app: **Editor › On the pedal › Import…** and pick the zip.
+3. In the Android app: **System › Model names › Import the zip…** (also in the editor's ⋮ menu).
 
 On a Mac, zip `Helix.sym`, `HelixModelDefs.bin`, `HelixControls.json` and the `.models` files from
 `/Applications/Line6/HX Edit.app/Contents/Resources`.

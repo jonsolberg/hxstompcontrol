@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.5.6';
+  var VERSION = '0.5.7';
   var PF = window.HXPlatform, HLX = window.HLX, CC = window.HXMidiMap.CC;
 
   // ------------------------------------------------------------------ settings (kept in the browser)
@@ -1337,6 +1337,7 @@
           ask('Name for snapshot ' + (i + 1), { input: names[i] || '', max: 16, ok: 'Rename' }).then(function (v) { if (v != null) lv('renameSnapshot', { index: i, name: v.slice(0, 16) }, { render: true }); });
         }],
         ['Read from the pedal again', function () { lv('read', {}, { busy: true, dirty: false }); }],
+        PF.isDemo ? null : ['Import model names from HX Edit…', importModelNames],
         ['Disconnect', liveDisconnect]]);
     } }, '⋮');
     add(page, h('div', { class: 'card lvbar' },
@@ -1960,28 +1961,36 @@
   }
 
   // the model names from HX Edit
-  function catalogCard() {
-    var C = LV.Catalog, has = !!C.data;
-    var input = h('input', { type: 'file', multiple: true, accept: '.zip,.sym,.bin,.json,.models', hidden: true, onchange: async function () {
+  /** Opens the file picker for the zip from HX Edit (Prepare-HX-model-names.cmd). */
+  function importModelNames() {
+    var input = h('input', { type: 'file', multiple: true, accept: '.zip,.sym,.bin,.json,.models', style: 'display:none', onchange: async function () {
       var files = this.files; if (!files || !files.length) return;
-      try { var r = await C.importFiles(files); toast('Imported ' + r.named + ' model names from ' + r.files + ' files'); render(); }
+      try { var r = await LV.Catalog.importFiles(files); toast('Imported ' + r.named + ' model names from ' + r.files + ' files'); render(); }
       catch (e) { errToast(e); }
-      this.value = '';
+      input.remove();
     } });
-    if (PF.isDemo) return h('p', { class: 'muted small' }, 'The demo pedal has made-up models. With a real pedal, the names come from your own HX Edit.');
-    if (has) return h('div', { class: 'row muted small', style: 'margin:4px 2px 14px' }, input,
+    document.body.appendChild(input); input.click();
+  }
+  function catalogCard(full) {
+    var C = LV.Catalog, has = !!C.data;
+    var input = { click: importModelNames };
+    if (PF.isDemo && !full) return h('p', { class: 'muted small' }, 'The demo pedal has made-up models. With a real pedal, the names come from your own HX Edit.');
+    if (has && !full) return h('div', { class: 'row muted small', style: 'margin:4px 2px 14px' },
       '✓ Model names from your HX Edit (' + C.data.syms.length + ' models)', h('span', { class: 'grow' }),
       h('button', { class: 'small', onclick: function () { input.click(); } }, 'Import again…'),
       h('button', { class: 'small', onclick: async function () { if (await ask('Forget the imported model names?', { ok: 'Forget', danger: true })) { await C.clear(); render(); } } }, 'Forget'));
-    return h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'Model names'),
+    return h('div', { class: 'card' }, h('h2', null, 'Model names'),
+      has && !PF.isDemo ? h('p', null, '✓ Imported from your HX Edit (' + C.data.syms.length + ' models).') : null,
       h('p', null, 'The pedal sends models and settings as numbers. Their names come from your own copy of HX Edit, imported once — the app doesn\'t include any of Line 6\'s data.'),
       h('ol', { class: 'small' },
         h('li', null, 'On the Windows computer with HX Edit, download ', h('a', { href: 'https://github.com/jonsolberg/hxstompcontrol/releases/latest/download/Prepare-HX-model-names.cmd', target: '_blank' }, 'Prepare-HX-model-names.cmd'),
           ' and double-click it. It puts ', h('b', null, 'HX Stomp model names.zip'), ' on the desktop. (If Windows warns: More info › Run anyway.)'),
         h('li', null, 'Copy the zip to the phone (cable, Google Drive, e-mail…).'),
-        h('li', null, 'Tap Import and pick the zip.')),
+        h('li', null, 'Tap Import the zip… (here, under System, or in the editor\'s ⋮ menu) and pick it.')),
       h('p', { class: 'muted small' }, 'On a Mac, or by hand: zip Helix.sym, HelixModelDefs.bin, HelixControls.json and the .models files from HX Edit\'s resources folder.'),
-      h('div', { class: 'row' }, input, h('button', { class: 'primary', onclick: function () { input.click(); } }, 'Import…')));
+      PF.isDemo ? h('p', { class: 'warn small' }, 'In demo mode the pedal has made-up models, so importing is off. Leave the demo and connect the HX Stomp to use your own.') : null,
+      h('div', { class: 'row' }, h('button', { class: has && !PF.isDemo ? '' : 'primary', disabled: PF.isDemo, onclick: importModelNames }, has && !PF.isDemo ? 'Import again…' : 'Import the zip…'),
+        has && !PF.isDemo ? h('button', { onclick: async function () { if (await ask('Forget the imported model names?', { ok: 'Forget', danger: true })) { await C.clear(); render(); } } }, 'Forget') : null));
   }
 
 
@@ -2303,6 +2312,8 @@
       check(S.seen.clock, 'Tx MIDI Clock: USB (optional)', 'Page 2. The app shows the pedal\'s tempo.'),
       check(false, 'Rx MIDI Clock: USB or Auto (optional)', 'Page 1. Lets the app\'s MIDI clock set the pedal\'s tempo.'),
       h('p', { class: 'muted small', style: 'margin:10px 0 0' }, 'Other global settings (inputs/outputs, footswitches, EXP pedals, displays) can only be changed on the pedal or in HX Edit.')));
+
+    if (liveAvailable()) add(page, catalogCard(true));
 
     function sel(key, opts, after) {
       return dropdown({ value: CFG[key], options: opts, onchange: function (v) { CFG[key] = isNaN(+v) || key === 'port' ? v : +v; saveSettings(); if (after) after(); renderStatus(); } });
