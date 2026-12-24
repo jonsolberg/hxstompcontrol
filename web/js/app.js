@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.6.8';
+  var VERSION = '0.6.9';
   var PF = window.HXPlatform, HLX = window.HLX, CC = window.HXMidiMap.CC;
 
   // ------------------------------------------------------------------ settings (kept in the browser)
@@ -911,14 +911,12 @@
   function presetMenu(anchor, s) {
     var onPedal = liveAvailable();
     popMenu(anchor, [
-      ['Switch to it', function () { selectPreset(s); }],
       onPedal ? ['Edit it on the pedal', function () { selectPreset(s); S.editorMode = 'live'; setPage('editor'); }] : null,
       ['Rename…', function () { presetRename(s); }],
       onPedal ? ['Copy to…', function () { presetCopy(s, false); }] : null,
       onPedal ? ['Duplicate to the next empty preset', function () { presetDuplicate(s); }] : null,
       onPedal ? ['Move to…', function () { presetCopy(s, true); }] : null,
       onPedal ? ['Swap with…', function () { presetSwap(s); }] : null,
-      [isFav(s) ? 'Unstar' : 'Star', function () { toggleFav(s); drawBanks(); }],
       onPedal ? ['Delete…', function () { presetClear(s); }] : null]);
   }
   function isFav(s) { return (CFG.favs || []).indexOf(s) >= 0; }
@@ -1361,7 +1359,6 @@
           ask('Name for snapshot ' + (i + 1), { input: names[i] || '', max: 16, ok: 'Rename' }).then(function (v) { if (v != null) lv('renameSnapshot', { index: i, name: v.slice(0, 16) }, { render: true }); });
         }],
         ['Read from the pedal again', function () { lv('read', {}, { busy: true, dirty: false }); }],
-        PF.isDemo ? null : ['Import model names from HX Edit…', importModelNames],
         ['Disconnect', liveDisconnect]]);
     } }, '⋮');
     add(page, h('div', { class: 'card lvbar' },
@@ -2397,12 +2394,11 @@
   }
   function catalogCard(full) {
     var C = LV.Catalog, has = !!C.data;
-    var input = { click: importModelNames };
+    // the editor only points to System, where the import lives (one place for each action)
     if (PF.isDemo && !full) return h('p', { class: 'muted small' }, 'The demo pedal has made-up models. With a real pedal, the names come from your own HX Edit.');
-    if (has && !full) return h('div', { class: 'row muted small', style: 'margin:4px 2px 14px' },
-      '✓ Model names from your HX Edit (' + C.data.syms.length + ' models)', h('span', { class: 'grow' }),
-      h('button', { class: 'small', onclick: function () { input.click(); } }, 'Import again…'),
-      h('button', { class: 'small', onclick: async function () { if (await ask('Forget the imported model names?', { ok: 'Forget', danger: true })) { await C.clear(); render(); } } }, 'Forget'));
+    if (has && !full) return null;
+    if (!full) return h('div', { class: 'card row nowrap' }, h('span', { class: 'grow' }, 'Model names are missing, so blocks show as numbers.'),
+      h('button', { class: 'primary small', onclick: function () { setPage('system'); } }, 'Import under System'));
     return h('div', { class: 'card' }, h('h2', null, 'Model names'),
       has && !PF.isDemo ? h('p', null, '✓ Imported from your HX Edit (' + C.data.syms.length + ' models).') : null,
       h('p', null, 'The pedal sends models and settings as numbers. Their names come from your own copy of HX Edit, imported once — the app doesn\'t include any of Line 6\'s data.'),
