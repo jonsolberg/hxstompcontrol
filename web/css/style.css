@@ -199,7 +199,7 @@ table.grid th { font-size: 12px; color: var(--muted); font-weight: 600; }
   background:
     radial-gradient(ellipse at 25% 0%, rgba(255,255,255,.10), transparent 55%),
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.7' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .16 0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E"),
-    linear-gradient(180deg, #1d1e21 0%, #121315 62%, #18191c 62.2%, #202125 70%, #141517 100%);
+    linear-gradient(180deg, #1d1e21 0%, #121315 63%, #18191c 63.2%, #202125 71%, #141517 100%);
   box-shadow: inset 0 2px 0 rgba(255,255,255,.12), inset 0 -5px 0 rgba(0,0,0,.5), inset 3px 0 0 rgba(255,255,255,.04), 0 16px 36px rgba(0,0,0,.5); }
 .hxpanel > *, .hxpanel > * > * { box-sizing: border-box; }
 .hxpanel > * { position: absolute; transform: translate(-50%, -50%); }
@@ -1163,3 +1163,27 @@ nav.tabs::-webkit-scrollbar { display: none; }
 .jackface .jfknob { fill: #121315; stroke: #000; }
 .jackface .jfknobtop { fill: #2a2c30; }
 .jackface .jftext.big { font-size: 11px; }
+
+/* 0.6.38 proportions of the real pedal: a smaller, squarer screen, bigger plain knobs, small silver footswitch caps in a thick ring */
+.bezel { width: 290px; height: 232px; padding: 9px; }
+.bezel .lcd { padding: 8px 10px 6px; }
+.bezel .lcd .pn { font-size: 42px; }
+.bezel .lcd .pname { font-size: 23px; margin: 1px 0 5px; }
+.bezel .lcd .snapicon { width: 34px; height: 24px; font-size: 15px; line-height: 20px; right: 9px; top: 8px; }
+.bezel .lcd .chainline { margin-bottom: 6px; }
+.bezel .lcd .fsl { font-size: 14px; padding-top: 6px; }
+.bezel .lcd .lcdnote { position: absolute; left: 8px; right: 8px; bottom: 8px; padding: 8px 6px; border-radius: 3px; background: #1d1f23; color: #fff;
+  font: 700 20px/1 "Helvetica Neue", Arial, sans-serif; text-align: center; opacity: 0; transition: opacity .15s; pointer-events: none; }
+.bezel .lcd .lcdnote.on { opacity: 1; }
+.hxpanel .knob .k { width: 76px; height: 76px; }
+.hxpanel .knob .k::after { transform-origin: 50% 33px; }
+.hxpanel .knobwrap .kl, .hxpanel .knobwrap .v { display: none; }
+.hxpanel .fs .ring { width: 108px; height: 108px;
+  background: radial-gradient(circle closest-side, transparent 0 60%, #050506 60% 66%, var(--c, #7c4dff) 66% 98%, transparent 100%); }
+.hxpanel .fs .nut { display: none; }
+.hxpanel .fs .cap { width: 64px; height: 64px;
+  background: radial-gradient(circle at 40% 32%, #ffffff 0, #e1e3e6 18%, #a9adb2 55%, #6c7075 100%);
+  box-shadow: 0 0 0 2px #2b2d31, 0 6px 10px rgba(0,0,0,.6), inset 0 -4px 6px rgba(0,0,0,.25); }
+.hxpanel .fs .ring { background: radial-gradient(circle closest-side, transparent 0 50%, #050506 50% 57%, var(--c, #7c4dff) 57% 98%, transparent 100%); }
+.hxpanel .fs .cap { width: 52px; height: 52px; }
+.bezel .lcd .snapicon { line-height: 20px; overflow: visible; }
