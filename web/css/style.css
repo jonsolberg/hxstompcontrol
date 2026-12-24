@@ -1144,3 +1144,8 @@ nav.tabs::-webkit-scrollbar { display: none; }
 
 .jackface .jfspacer { fill: #050506; stroke: #3a3c41; stroke-width: 1; }
 .jackface .jfspacertop { fill: url(#jfBevel); }
+/* 0.6.34 the nut's faces blend a little at the edges, as worn metal does */
+.hxpanel .jack::after { border-radius: 2px 2px 1px 1px;
+  background: linear-gradient(90deg, #5d6166 0%, #9ea2a8 4%, #a4a8ae 22%, #6a6e73 25.5%, #e4e6e9 29%, #fbfbfc 42%, #fbfbfc 58%, #d4d7db 71%, #66696e 74.5%, #8f9399 78%, #8f9399 95%, #4a4e53 100%); }
+.hxpanel .jack.side::after, .hxpanel .jack.side.right::after { border-radius: 2px;
+  background: linear-gradient(180deg, #5d6166 0%, #9ea2a8 4%, #a4a8ae 22%, #6a6e73 25.5%, #e4e6e9 29%, #fbfbfc 42%, #fbfbfc 58%, #d4d7db 71%, #66696e 74.5%, #8f9399 78%, #8f9399 95%, #4a4e53 100%); }
