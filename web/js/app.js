@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.6.5';
+  var VERSION = '0.6.6';
   var PF = window.HXPlatform, HLX = window.HLX, CC = window.HXMidiMap.CC;
 
   // ------------------------------------------------------------------ settings (kept in the browser)
@@ -303,6 +303,8 @@
 
   // ---------------------------------------------------------------- Direct
   function pageDirect() {
+    // in the app, connect to the pedal quietly to see what the preset holds (the looper needs a Looper block)
+    if (LV && liveAvailable() && pedalPresent() && !L.conn && !L.busy && !L.quietTried) { L.quietTried = true; setTimeout(function () { liveConnect(true); }, 600); }
     var page = h('div', { class: 'page' }, notConnectedNote());
     var fs = CFG.fs;
 
@@ -382,7 +384,7 @@
         h('div', { class: 'snaplabel' }, 'Snapshot'),
         snapBtns),
 
-      h('div', { class: 'card looper', id: 'looperCard' },
+      h('div', { class: 'card looper' + (looperOk() ? '' : ' off'), id: 'looperCard' },
         h('div', { class: 'row nowrap' }, h('h3', { style: 'margin:0', class: 'grow' }, 'Looper'),
           h('span', { class: 'lstate ' + (S.looper.state || ''), id: 'looperState' }, looperState)),
         h('div', { class: 'ltransport' },
@@ -394,7 +396,7 @@
           lbtn('undo', 'Undo', 'Undo / redo (CC 63)', function () { cc(CC.LOOPER_UNDO, 127); }),
           ltoggle('rev', 'Reverse', S.looper.rev, function (on) { S.looper.rev = on; cc(CC.LOOPER_REV, on ? 127 : 0); }),
           ltoggle('half', 'Half', S.looper.half, function (on) { S.looper.half = on; cc(CC.LOOPER_HALF, on ? 127 : 0); })),
-        h('p', { class: 'muted small', style: 'margin:8px 0 0' }, 'Needs a Looper block in the preset. The light shows the last button you pressed.')),
+        looperOk() ? null : h('p', { class: 'muted small', style: 'margin:8px 0 0' }, S.midi.connected && hasLooper() === null ? 'Checking the preset for a Looper block…' : 'Add a Looper block to the preset to use it.')),
 
       h('div', { class: 'card tempocard' }, h('div', { class: 'row nowrap' }, h('h3', { style: 'margin:0', class: 'grow' }, 'Tempo'),
           h('span', { class: 'muted small', id: 'clockIn' }, S.clockIn ? S.clockIn.toFixed(1) + ' BPM from the pedal' : '')),
@@ -495,11 +497,19 @@
   function ibtn(id, icon, text, title, fn) {
     return h('button', { id: id, class: 'ib', disabled: !S.midi.connected, title: title, onclick: function (e) { buzz(); fn(e); } }, ico(icon), h('span', null, text));
   }
+  /** Whether the current preset has a Looper block: true / false, or null when the app can't tell. */
+  function hasLooper() {
+    if (L.conn && L.p && L.p.dsps) return L.p.dsps.some(function (d) { return d.slots.some(function (x) { return x.model != null && (x.kind === 7 || (x.kind === 6 && LV.Catalog.model(x.model).cat === 15)); }); });
+    var inf = S.preset != null ? SETINFO[S.preset] : null;
+    if (inf && inf.blocks) return inf.blocks.some(function (b) { return /looper/i.test(b.n || ''); });
+    return null;
+  }
+  function looperOk() { return S.midi.connected && (hasLooper() === true || (hasLooper() === null && !(liveAvailable() && pedalPresent()))); }
   function lbtn(kind, text, title, fn) {
-    return h('button', { class: 'lb ' + kind + (S.looper.state === kind ? ' on' : ''), 'data-k': kind, disabled: !S.midi.connected, title: title, onclick: function () { buzz(); fn(); } }, ico(kind), h('span', null, text));
+    return h('button', { class: 'lb ' + kind + (S.looper.state === kind ? ' on' : ''), 'data-k': kind, disabled: !looperOk(), title: title, onclick: function () { buzz(); fn(); } }, ico(kind), h('span', null, text));
   }
   function ltoggle(kind, text, on, fn) {
-    var b = h('button', { class: 'lb tog ' + kind + (on ? ' on' : ''), disabled: !S.midi.connected, title: text,
+    var b = h('button', { class: 'lb tog ' + kind + (on ? ' on' : ''), disabled: !looperOk(), title: text,
       onclick: function () { var v = !b.classList.contains('on'); b.classList.toggle('on', v); fn(v); } }, ico(kind), h('span', null, text));
     return b;
   }
@@ -1093,9 +1103,9 @@
   function lvSlot(n) { return lvSlots().filter(function (x) { return x.slot === n; })[0] || null; }
   function lvIsBlock(x) { return x && (x.kind === 6 || x.kind === 7); }
   function lvTake(r) { if (r && r.preset) { if (L.info && r.info && r.info.index !== L.info.index) L.undo = []; L.p = r.preset; L.info = r.info || L.info; if (L.sel != null && !lvSlot(L.sel)) L.sel = null; } }
-  function lvRefresh() { if (S.page === 'editor') render(); renderStatus(); }
+  function lvRefresh() { if (S.page === 'editor' || S.page === 'direct') render(); renderStatus(); }
 
-  async function liveConnect() {
+  async function liveConnect(quiet) {
     if (L.busy) return;
     L.busy = true; lvRefresh();
     try {
@@ -1103,8 +1113,8 @@
       lvTake(await LV.Link.open());
       L.conn = true; L.dirty = false; L.err = null; L.favs = null; L.globals = null; L.irs = null;
       if (L.info) { S.preset = L.info.index; }
-      toast('Connected to the pedal for live editing');
-    } catch (e) { L.err = e.message || String(e); errToast(e); }
+      if (!quiet) toast('Connected to the pedal for live editing');
+    } catch (e) { L.err = e.message || String(e); if (!quiet) errToast(e); }
     L.busy = false; lvRefresh();
   }
   function liveDisconnect() { LV.Link.close(); }

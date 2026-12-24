@@ -976,3 +976,4 @@ nav.tabs button, .pr .more, .pr .star, .bcat, .blist .pick, .popmenu button, .ti
 .helpcard ul { margin: 0; padding-left: 18px; line-height: 1.4; }
 .helpcard li { margin: 4px 0; }
 details.helpcard > summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; }
+.looper.off .ltransport { opacity: .35; } .looper.off .lstate { visibility: hidden; }
