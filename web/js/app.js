@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.6.26';
+  var VERSION = '0.6.27';
   var PF = window.HXPlatform, HLX = window.HLX, CC = window.HXMidiMap.CC;
 
   // ------------------------------------------------------------------ settings (kept in the browser)
@@ -191,10 +191,12 @@
     S.snapshot = null; syncFootswitches(); refreshDirect(); refreshPresetMarks();
   }
   function selectSnapshot(i) {
-    if (!cc(CC.SNAPSHOT, i)) return;
+    if (!cc(CC.SNAPSHOT, i)) return false;
+    S.sentSnap = { i: i, t: performance.now() };
     if (i < 8) { S.snapshot = i; if (hxtra()) L.snapBank = i >= 3 ? 'B' : 'A'; }
-    else if (S.snapshot != null) S.snapshot = (S.snapshot + (i === 8 ? 1 : -1) + snapCount()) % snapCount();
+    else if (S.snapshot != null) { S.snapshot = (S.snapshot + (i === 8 ? 1 : -1) + snapCount()) % snapCount(); if (hxtra()) L.snapBank = S.snapshot >= 3 ? 'B' : 'A'; }
     syncFootswitches(); refreshDirect();
+    return true;
   }
   function snapCount() { return hxtra() ? 6 : CFG.model === 'xl' ? 4 : 3; }
   /** HXtra (modified HX Stomp firmware): set under System, or found on the pedal (see lvDetectFirmware). */
@@ -236,9 +238,13 @@
       S.seen.pc = true;
       if (m[1] < count()) { S.preset = m[1]; S.snapshot = null; syncFootswitches(); refreshDirect(); refreshPresetMarks(); }
     } else if (st === 0xB0 && m[1] === CC.SNAPSHOT && m[2] <= 5) {
-      S.seen.cc69 = true; S.snapshot = m[2]; syncFootswitches(); refreshDirect();
+      S.seen.cc69 = true;
+      // HXtra reports its snapshots 4–6 as 1–3: right after the app picked one of them, keep that
+      var ss = S.sentSnap, mine = ss && performance.now() - ss.t < 1000 && ss.i >= 3 && ss.i < 6 && m[2] === ss.i - 3;
+      if (!mine) { S.snapshot = m[2]; if (hxtra()) L.snapBank = m[2] >= 3 ? 'B' : 'A'; }
+      syncFootswitches(); refreshDirect();
       // the demo pedal has no MIDI of its own: tell its live side, as a real pedal would switch itself
-      if (PF.isDemo && L.conn && L.p && L.p.snapshot !== m[2] % 3) lv('snapshot', { index: hxtra() ? m[2] % 3 : m[2] }, { dirty: false }).then(function () { lvRefresh(); });
+      if (PF.isDemo && L.conn && L.p) lv('snapshot', { index: m[2] }, { dirty: false }).then(function () { lvRefresh(); });
     }
   });
   function clockTick() {
@@ -1413,12 +1419,13 @@
         h('button', { class: 'primary small', onclick: liveSave }, 'Save'),
         more),
       h('div', { class: 'snaps' + (hxtra() ? ' six' : '') }, (hxtra() ? names.slice(0, 3).concat(['', '', '']) : names).map(function (n, i) {
-        // HXtra's snapshots 4–6 (bank B) can only be reached over MIDI CC 69 (values 3–5); the pedal reports them as 1–3
+        // With HXtra every snapshot goes over MIDI CC 69 (0–5): the editor channel only reaches the 1–3 of the bank in use,
+        // so from 4–6 it couldn't get back to 1–3. The pedal reports 4–6 as 1–3; the app keeps track of the bank.
         var cur = (L.snapBank === 'B' ? 3 : 0) + (L.p.snapshot || 0);
         return h('button', { class: cur === i ? 'on' : '', title: 'Snapshot ' + (i + 1), onclick: function () {
           L.undo = [];
-          if (i >= 3) { if (!cc(CC.SNAPSHOT, i)) { toast('Snapshots 4–6 need the MIDI connection too', 'err'); return; } L.snapBank = 'B'; S.snapshot = i; render(); return; }
-          L.snapBank = 'A'; lv('snapshot', { index: i }, { render: true, dirty: false });
+          if (hxtra()) { if (!selectSnapshot(i)) { toast('HXtra\'s snapshots need the MIDI connection too', 'err'); return; } render(); return; }
+          lv('snapshot', { index: i }, { render: true, dirty: false });
         } }, h('span', { class: 'snum' }, i + 1), h('span', { class: 'sname' }, n || 'Snapshot ' + (i + 1)));
       }))));
 

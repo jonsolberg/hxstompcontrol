@@ -389,7 +389,7 @@
       st.index = i; st.name = PF.demoNames[i] || 'New Preset';
       if (!presets[i] && /^New Preset$/.test(st.name)) { st.p = fresh(); st.p.dsps[0].slots.forEach(function (x) { if (x.kind === 6) { x.kind = 8; x.params = []; delete x.model; } }); }
       else st.p = presets[i] ? clone(presets[i]) : fresh();
-      snaps(); recall(st.p.snapshot || 0);
+      st.p.snap6 = st.p.snapshot || 0; snaps(); recall(now6());
     }
     function slot(n) { return st.p.dsps[0].slots[n]; }
     // Snapshots, like on the pedal: each one keeps every block's on/off, and the values of settings put on Snapshots.
@@ -404,9 +404,11 @@
       });
       return o;
     }
-    function snaps() { if (!st.p.snapState) st.p.snapState = [0, 1, 2].map(snapNow); return st.p.snapState; }
+    // six with HXtra (4–6 are its bank B); the pedal still reports 1–3, so the one in use is kept here as 0–5
+    function snaps() { if (!st.p.snapState) st.p.snapState = [0, 1, 2, 3, 4, 5].map(snapNow); while (st.p.snapState.length < 6) st.p.snapState.push(snapNow()); return st.p.snapState; }
+    function now6() { return st.p.snap6 != null ? st.p.snap6 : st.p.snapshot || 0; }
     function forget(n) { (st.p.snapState || []).forEach(function (o) { delete o.on[n]; Object.keys(o.v).forEach(function (k) { if (+k.split(':')[0] === n) delete o.v[k]; }); }); }
-    function keep() { snaps()[st.p.snapshot || 0] = snapNow(); }
+    function keep() { snaps()[now6()] = snapNow(); }
     function recall(n) {
       var o = snaps()[n]; if (!o) return;
       st.p.dsps[0].slots.forEach(function (b) {
@@ -436,8 +438,8 @@
           case 'param': b = slot(a.slot); (a.paired ? b.pparams : b.params)[a.extra ? b.params.length - 1 : a.index] = a.value; keep(); return {};
           case 'snapshot': {
             keep();
-            if (globals[73] && globals[73][1] === 1 && presets[st.index]) { var saved = clone(presets[st.index]); if (saved.snapState) snaps()[st.p.snapshot || 0] = saved.snapState[st.p.snapshot || 0]; } // Snapshot edits: Discard
-            st.p.snapshot = a.index; recall(a.index); return current();
+            if (globals[73] && globals[73][1] === 1 && presets[st.index]) { var saved = clone(presets[st.index]); if (saved.snapState) snaps()[now6()] = saved.snapState[now6()]; } // Snapshot edits: Discard
+            st.p.snap6 = a.index; st.p.snapshot = a.index % 3; recall(a.index); return current();
           }
           case 'renameSnapshot': st.p.snapshots[a.index] = a.name; return current();
           case 'select': load(a.index); return current();

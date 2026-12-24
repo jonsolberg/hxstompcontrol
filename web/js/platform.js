@@ -38,7 +38,7 @@
   function DemoPort(emit) { this.emit = emit; }
   DemoPort.prototype.send = function (bytes) {
     var self = this, st = bytes[0] & 0xF0, ch = bytes[0] & 0x0F;
-    if (st === 0xB0 && bytes[1] === 69 && bytes[2] <= 3) setTimeout(function () { self.emit(new Uint8Array([0xB0 | ch, 69, bytes[2]])); }, 20);
+    if (st === 0xB0 && bytes[1] === 69 && bytes[2] <= 5) setTimeout(function () { self.emit(new Uint8Array([0xB0 | ch, 69, bytes[2]])); }, 20);
   };
 
   // ------------------------------------------------------------------ MIDI
