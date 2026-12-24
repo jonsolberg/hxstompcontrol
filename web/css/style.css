@@ -1133,3 +1133,11 @@ nav.tabs::-webkit-scrollbar { display: none; }
   box-shadow: inset 2px 0 0 rgba(0,0,0,.35), 0 0 0 1px #2c2e32; }
 .hxpanel .jack.side.right::before { right: auto; left: 0; background: linear-gradient(270deg, #0b0c0e, #303236); clip-path: polygon(0 0, 100% 9%, 100% 91%, 0 100%); }
 .hxpanel .jack.side.right::after { right: auto; left: 6px; border-radius: 1px 6px 6px 1px; box-shadow: inset -2px 0 0 rgba(0,0,0,.35), 0 0 0 1px #2c2e32; }
+/* 0.6.32 the nut is hexagonal: seen edge-on it shows three flat faces with sharp edges, not a rounded cap */
+.hxpanel .jack::after { border-radius: 0; height: 12px;
+  background: linear-gradient(90deg, #5d6166 0 2%, #9ea2a8 2% 25%, #5b5f64 25% 26%, #e4e6e9 26% 40%, #fbfbfc 40% 60%, #d4d7db 60% 74%, #55595e 74% 75%, #8f9399 75% 98%, #4a4e53 98%);
+  box-shadow: 0 0 0 1px #2c2e32, inset 0 1px 0 rgba(255,255,255,.35), inset 0 -2px 0 rgba(0,0,0,.25); }
+.hxpanel .jack.side::after, .hxpanel .jack.side.right::after { border-radius: 0; width: 12px;
+  background: linear-gradient(180deg, #5d6166 0 2%, #9ea2a8 2% 25%, #5b5f64 25% 26%, #e4e6e9 26% 40%, #fbfbfc 40% 60%, #d4d7db 60% 74%, #55595e 74% 75%, #8f9399 75% 98%, #4a4e53 98%); }
+.hxpanel .jack.side::after { box-shadow: 0 0 0 1px #2c2e32, inset 1px 0 0 rgba(255,255,255,.35), inset 2px 0 0 rgba(0,0,0,.0); }
+.hxpanel .jack.side.right::after { box-shadow: 0 0 0 1px #2c2e32, inset -1px 0 0 rgba(255,255,255,.35); }
