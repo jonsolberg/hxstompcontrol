@@ -168,6 +168,29 @@ class LiveRunner(
                 "move" -> { s.moveBlock(int(a, "src"), int(a, "dst")); preset() }
                 "delete" -> { s.deleteBlock(int(a, "slot")); preset() }
                 "assign" -> { s.assignSwitch(int(a, "slot"), int(a, "fs") - 1, a["on"] == true); preset() }
+                "settings" -> Json.of(s.readSettings().mapKeys { it.key.toString() }.mapValues { Parse.typed(it.value) })
+                "setting" -> { s.writeSetting(int(a, "id"), value(a["value"])); Json.of(Parse.typed(s.readSetting(int(a, "id")))) }
+                "presetSetting" -> { s.writeSetting(int(a, "id"), value(a["value"])); preset() }
+                "controller" -> {
+                    val slot = int(a, "slot"); val pr = a["paired"] == true; val ix = int(a, "index"); val ex = a["extra"] == true
+                    a["source"]?.let { s.assignController(slot, pr, ix, ex, (it as Number).toInt()) }
+                    a["min"]?.let { s.controllerTravel(slot, pr, ix, ex, false, value(it)) }
+                    a["max"]?.let { s.controllerTravel(slot, pr, ix, ex, true, value(it)) }
+                    a["cc"]?.let { s.controllerCc(slot, pr, ix, ex, (it as Number).toInt()) }
+                    preset()
+                }
+                "switch" -> {
+                    val sw = int(a, "fs") - 1
+                    if (a.containsKey("momentary")) s.switchType(sw, a["momentary"] == true)
+                    if (a.containsKey("label")) s.switchLabel(sw, a["label"] as? String)
+                    if (a.containsKey("color")) s.switchColor(sw, (a["color"] as? Number)?.toInt())
+                    preset()
+                }
+                "irList" -> Json.of(s.irList())
+                "irRename" -> Json.of(s.irRename(int(a, "slot"), a["name"] as String))
+                "irDelete" -> Json.of(s.irDelete(int(a, "slot")))
+                "favorites" -> Json.of(s.favorites())
+                "addFavorite" -> { s.addFavorite(int(a, "slot"), int(a, "index")); preset() }
                 "list" -> Json.of(s.listPresets((a["bank"] as? Number)?.toInt() ?: 0).map { mapOf("slot" to it.first, "name" to it.second) })
                 else -> throw IllegalArgumentException("unknown command ${c.op}")
             }
@@ -176,7 +199,7 @@ class LiveRunner(
             log("!! ${c.op}: ${e.message}")
             c.reply(false, e.message ?: e.javaClass.simpleName)
             // After a refused structural edit, show what the pedal really holds now.
-            if (!s.lost && c.op in setOf("swap", "add", "move", "delete", "snapshot", "select")) {
+            if (!s.lost && c.op in setOf("swap", "add", "move", "delete", "snapshot", "select", "addFavorite", "controller", "switch", "presetSetting")) {
                 runCatching { val (i, p) = s.readPreset(); events("""{"type":"preset",${presetPayload(i, p).drop(1)}""") }
             }
         }

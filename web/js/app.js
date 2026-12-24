@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.5.7';
+  var VERSION = '0.6.0';
   var PF = window.HXPlatform, HLX = window.HLX, CC = window.HXMidiMap.CC;
 
   // ------------------------------------------------------------------ settings (kept in the browser)
@@ -816,7 +816,7 @@
   function isEmptySlot(s) { var n = nameOf(s); return !n || /^new preset$/i.test(n.trim()); }
   async function ensureLive() {
     if (L.conn) return true;
-    if (!liveAvailable()) { toast('Copying, moving and deleting presets works in the Android app, with the pedal on USB.', 'err'); return false; }
+    if (!liveAvailable()) { toast('This works in the Android app, with the pedal on USB.', 'err'); return false; }
     if (!pedalPresent()) { toast('Connect the HX Stomp with a USB cable first', 'err'); return false; }
     await liveConnect();
     return L.conn;
@@ -1015,8 +1015,8 @@
 
 
   // ---------------------------------------------------------------- dragging blocks around (mouse, or hold then drag on a touch screen)
-  function dragChip(el, onDrop, handle) {
-    var st = null, ghost = null, over = null;
+  function dragChip(el, onDrop, handle, locate) {
+    var st = null, ghost = null, over = null, found = null;
     function cleanup() {
       if (st && st.timer) clearTimeout(st.timer);
       window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', onUp);
@@ -1024,6 +1024,7 @@
       if (ghost) ghost.remove();
       if (over) over.classList.remove('dropover');
       el.classList.remove('dragging');
+      if (locate) locate(null);
       ghost = over = null; st = null;
     }
     function place(x, y) {
@@ -1033,6 +1034,7 @@
       if (sc) { var r = sc.getBoundingClientRect(); if (x < r.left + 36) sc.scrollLeft -= 12; else if (x > r.right - 36) sc.scrollLeft += 12; }
       var m = $('main');
       if (m) { var mr = m.getBoundingClientRect(); if (y < mr.top + 60) m.scrollTop -= 10; else if (y > mr.bottom - 120) m.scrollTop += 10; }
+      if (locate) { found = locate(x, y, ghost); var fe = found && found.el; if (fe !== over) { if (over) over.classList.remove('dropover'); over = fe || null; if (over) over.classList.add('dropover'); } return; }
       var t = document.elementFromPoint(x, y); t = t && t.closest('[data-drop]');
       if (t === el) t = null;
       if (t !== over) { if (over) over.classList.remove('dropover'); over = t; if (over) over.classList.add('dropover'); }
@@ -1043,9 +1045,11 @@
       ghost = el.cloneNode(true); ghost.classList.add('ghost'); ghost.classList.remove('sel');
       ghost.style.width = el.offsetWidth + 'px';
       document.body.appendChild(ghost);
+      ghost.style.visibility = 'hidden';
       el.classList.add('dragging');
       if (st.touch && navigator.vibrate) try { navigator.vibrate(15); } catch (e) { }
       place(st.x, st.y);
+      ghost.style.visibility = '';
     }
     function noScroll(e) { if (st && st.on) e.preventDefault(); }
     function onMove(e) {
@@ -1060,7 +1064,8 @@
     }
     function onUp(e) {
       if (!st || e.pointerId !== st.id) return;
-      var target = st.on ? over : null, dragged = st.on;
+      var target = st.on ? (locate ? found : over) : null, dragged = st.on;
+      found = null;
       cleanup();
       if (dragged) { el.__dragged = true; setTimeout(function () { el.__dragged = false; }, 300); }
       if (target) onDrop(target);
@@ -1095,7 +1100,7 @@
     try {
       if (!L.catLoaded) { await LV.Catalog.load(); L.catLoaded = true; }
       lvTake(await LV.Link.open());
-      L.conn = true; L.dirty = false; L.err = null;
+      L.conn = true; L.dirty = false; L.err = null; L.favs = null; L.globals = null; L.irs = null;
       if (L.info) { S.preset = L.info.index; }
       toast('Connected to the pedal for live editing');
     } catch (e) { L.err = e.message || String(e); errToast(e); }
@@ -1332,6 +1337,14 @@
     // the top bar: preset, snapshots, save
     var more = h('button', { class: 'icon', title: 'More', onclick: function () {
       popMenu(more, [['Save to another preset…', liveSaveAs], ['Rename on the pedal…', liveRename],
+        ['Tempo…', async function () {
+          var t = (L.p.settings || {})[16];
+          var v = await ask('Tempo in BPM (40–240)', { input: t ? String(Math.round(t[1] * 10) / 10) : '120', max: 6, ok: 'Set' });
+          if (v == null) return;
+          var bpm = Math.max(40, Math.min(240, parseFloat(String(v).replace(',', '.')) || 120));
+          lv('presetSetting', { id: 16, value: ['f', bpm] }, { busy: true });
+        }],
+        ['Footswitches…', lvSwitchSheet],
         ['Rename this snapshot…', function () {
           var i = L.p.snapshot || 0;
           ask('Name for snapshot ' + (i + 1), { input: names[i] || '', max: 16, ok: 'Rename' }).then(function (v) { if (v != null) lv('renameSnapshot', { index: i, name: v.slice(0, 16) }, { render: true }); });
@@ -1412,6 +1425,7 @@
       h('button', { disabled: !lvStepTarget(x, 1), title: 'Move right', onclick: function () { var t = lvStepTarget(x, 1); if (t) lvDrop(x.slot, t.slot); } }, '▶'),
       other >= 0 ? h('button', { class: 'ia-wide', onclick: function () { L.undo = []; lvSwapKeep(x.slot, other, paired ? x.paired : -1); } }, m.variant === 'Mono' ? 'Make stereo' : 'Make mono') : null,
       h('button', { class: 'ia-wide', onclick: function () { lvToPath(x, x.row ? 0 : 1); } }, 'To path ' + (x.row ? 'A' : 'B')),
+      h('button', { class: 'ia-wide', title: 'EXP pedals, footswitches, snapshots and MIDI', onclick: function () { lvControllerSheet(x); } }, 'Controllers'),
       h('button', { class: 'dangerish ia-del', onclick: async function () { if (await ask('Remove ' + m.name + ' from the preset?', { ok: 'Remove', danger: true })) { L.sel = null; L.undo = []; lv('delete', { slot: x.slot }, { busy: true }); } }, title: 'Remove the block' }, ico('trash')));
     add(body, actions);
     if (paired) add(body, h('div', { class: 'seg tabs2' },
@@ -1703,6 +1717,84 @@
       return { i: i, sym: t[0], name: t[0], t: tv[0], v: tv[1], min: t[1], max: t[2], fmt: t[3], settable: true, extra: false };
     });
   }
+  var INZ = ['Auto', '10k', '22k', '32k', '70k', '90k', '136k', '230k', '1M'];
+  var CTL_SOURCES = [[0, 'None'], [1, 'EXP 1'], [2, 'EXP 2'], [3, 'FS1'], [4, 'FS2'], [5, 'FS3'], [6, 'FS4'], [7, 'FS5'], [9, 'Snapshots'], [8, 'MIDI CC']];
+  function ctlName(src) { var c = CTL_SOURCES.filter(function (q) { return q[0] === src; })[0]; return c ? c[1] : '?'; }
+  function lvCtlFor(x, paired, index) {
+    return ((L.p && L.p.ctl) || []).filter(function (c) { return c.slot === x.slot && !!c.paired === !!paired && c.param === index; })[0] || null;
+  }
+  var LED_COLORS = ['Auto', 'White', 'Red', 'Dark orange', 'Light orange', 'Yellow', 'Green', 'Turquoise', 'Blue', 'Violet', 'Pink', 'Off'];
+  var LED_HEX = [null, '#f2f2f2', '#e5484d', '#e0661c', '#f5a524', '#f2d544', '#22c55e', '#14b8a6', '#3b82f6', '#a855f7', '#ec4899', '#333'];
+
+  /** A sheet over the bottom of the screen with a title and a close button. */
+  function sheet(title, body) {
+    var wrap = h('div', { class: 'sheetwrap', onclick: function (e) { if (e.target === wrap) wrap.remove(); } },
+      h('div', { class: 'sheet' }, h('div', { class: 'row nowrap bhead' }, h('b', { class: 'grow' }, title),
+        h('button', { class: 'icon', title: 'Close', onclick: function () { wrap.remove(); } }, '✕')), body));
+    document.body.appendChild(wrap);
+    return wrap;
+  }
+
+  /** Footswitch labels, LED colours and latching/momentary, for the preset on the pedal. */
+  function lvSwitchSheet() {
+    var body = h('div', { class: 'fsheet' });
+    function draw() {
+      body.innerHTML = '';
+      for (var n = 1; n <= 5; n++) (function (n) {
+        var e = ((L.p.switches || [])[n - 1] || [])[0] || {};
+        var on = lvSlots().filter(function (x) { return lvIsBlock(x) && x.fs === n; }).map(function (x) { return LV.Catalog.model(x.model).name; });
+        var label = h('input', { type: 'text', maxlength: 16, value: e.label || '', placeholder: on[0] || 'Label', onchange: function () {
+          lv('switch', { fs: n, label: this.value.trim() || null }, { busy: true }).then(draw);
+        } });
+        body.appendChild(h('div', { class: 'fsrow2' },
+          h('b', { class: 'fsn', style: e.color ? '--led:' + LED_HEX[e.color] : '' }, 'FS' + n),
+          label,
+          dropdown({ value: e.color || 0, options: LED_COLORS.map(function (c, i) { return [i, c]; }), onchange: function (v) { lv('switch', { fs: n, color: +v || null }, { busy: true }).then(draw); } }),
+          h('div', { class: 'seg' }, h('button', { class: e.momentary ? '' : 'on', onclick: function () { lv('switch', { fs: n, momentary: false }, { busy: true }).then(draw); } }, 'Latch'),
+            h('button', { class: e.momentary ? 'on' : '', onclick: function () { lv('switch', { fs: n, momentary: true }, { busy: true }).then(draw); } }, 'Moment.'))));
+      })(n);
+      body.appendChild(h('p', { class: 'muted small' }, 'FS4 and FS5 are the external switches. Saved with the preset.'));
+    }
+    draw();
+    sheet('Footswitches', body);
+  }
+
+  /** Which control moves each of a block's values: EXP pedals, footswitches, snapshots or MIDI. */
+  function lvControllerSheet(x) {
+    var body = h('div', { class: 'csheet' }), wrap;
+    function draw() {
+      x = lvSlot(x.slot) || x;
+      body.innerHTML = '';
+      [[LV.Catalog.describe(x.model, x.params), false]].concat(x.paired != null ? [[LV.Catalog.describe(x.paired, x.pparams || []), true]] : []).forEach(function (grp) {
+        grp[0].forEach(function (p) {
+          if (!p.settable || p.extra) return;
+          var c = lvCtlFor(x, grp[1], p.i);
+          var row = h('div', { class: 'crow' },
+            h('span', { class: 'cname' }, (grp[1] ? 'Cab · ' : '') + p.name),
+            dropdown({ value: c ? c.source : 0, options: CTL_SOURCES, onchange: function (v) {
+              lv('controller', { slot: x.slot, paired: grp[1], index: p.i, source: +v }, { busy: true }).then(draw);
+            } }));
+          body.appendChild(row);
+          if (c && p.t !== 'b') {
+            var lo = p.min != null ? p.min : 0, hi = p.max != null ? p.max : 1;
+            var travel = h('div', { class: 'ctravel' });
+            [['Min', 'min', c.min ? c.min[1] : lo], ['Max', 'max', c.max ? c.max[1] : hi]].forEach(function (m) {
+              travel.appendChild(ctlKnob({ name: m[0], value: m[2], min: lo, max: hi, int: p.t === 'i',
+                fmt: p.fmt || function (v) { return LV.display({ t: p.t, v: v, min: p.min, max: p.max, ctl: p.ctl }); },
+                onchange: function (v) { var a = { slot: x.slot, paired: grp[1], index: p.i }; a[m[1]] = [p.t, v]; lv('controller', a, { dirty: true }); } }));
+            });
+            if (c.source === 8) travel.appendChild(h('label', { class: 'ccc' }, 'CC', h('input', { type: 'number', min: 0, max: 127, value: c.cc != null && c.cc !== 4 ? c.cc : '',
+              onchange: function () { lv('controller', { slot: x.slot, paired: grp[1], index: p.i, cc: Math.max(0, Math.min(127, +this.value)) }, { busy: true }); } })));
+            body.appendChild(travel);
+          }
+        });
+      });
+      body.appendChild(h('p', { class: 'muted small' }, 'Snapshots: the value is remembered per snapshot. Min and Max set how far the pedal or switch turns it. Saved with the preset.'));
+    }
+    draw();
+    wrap = sheet('Controllers · ' + LV.Catalog.model(x.model).name, body);
+  }
+
   function lvNodeInspector(x) {
     var title = { 0: 'Input', 1: 'Output', 2: 'Split', 3: 'Merge (mixer)' }[x.kind];
     var card = h('div', { class: 'card insp', id: 'blockCard', style: '--bc:#8b8f98' });
@@ -1714,6 +1806,13 @@
       add(card, h('div', { class: 'row', style: 'margin-top:8px' }, h('span', { class: 'muted small' }, 'Source'),
         h('div', { class: 'seg' }, srcs.map(function (sv) {
           return h('button', { class: x.source === sv[0] ? 'on' : '', onclick: function () { L.undo = []; lv('io', { slot: x.slot, input: sv[0] }, { busy: true }); } }, sv[1]);
+        }))));
+      var ps = L.p.settings || {};
+      if (x.source === 1 && ps[30]) add(card, h('div', { class: 'row', style: 'margin-top:8px' }, h('span', { class: 'muted small', style: 'min-width:64px' }, 'In-Z'),
+        dropdown({ value: ps[30][1], options: INZ.map(function (n, i) { return [i, n]; }), onchange: function (v) { lv('presetSetting', { id: 30, value: [ps[30][0], +v] }, { busy: true }); } })));
+      if (x.source === 1 && ps[134]) add(card, h('div', { class: 'row', style: 'margin-top:8px' }, h('span', { class: 'muted small', style: 'min-width:64px' }, 'Gtr Pad'),
+        h('div', { class: 'seg' }, ['Global', 'Off', 'On'].map(function (n, i) {
+          return h('button', { class: ps[134][1] === i ? 'on' : '', onclick: function () { lv('presetSetting', { id: 134, value: [ps[134][0], i] }, { busy: true }); } }, n);
         }))));
     }
     if (x.kind === 2) {
@@ -1778,7 +1877,61 @@
       } },
       catIcon(x.kind === 7 ? 15 : m.cat),
       x.fs ? h('span', { class: 'tfs' }, x.fs) : null);
-    return dragChip(el, function (t) { lvDrop(x.slot, +t.dataset.drop); });
+    return dragChip(el, function (t) {
+      if (t.swap != null) lvDrop(x.slot, t.swap);
+      else if (t.move != null) { L.undo = []; if (L.sel === x.slot) L.sel = t.move; lv('move', { src: x.slot, dst: t.move }, { busy: true }); }
+    }, null, function (px, py, ghost) { return lvLocate(el, x, px, py, ghost); });
+  }
+
+  /**
+   * Where a dragged block would land, like HX Edit: on another block it swaps with it; anywhere else
+   * along a path it moves to that place — before the split, on path A or B, after the merge, or onto
+   * a new path B below a single path. Shows a marker at the spot.
+   */
+  function lvLocate(el, src, x, y, ghost) {
+    var grid = el.closest('.cgrid');
+    if (!grid) return null;
+    var mk = grid.querySelector('.dropmark');
+    if (x == null) { grid.classList.remove('dragging'); if (mk) mk.remove(); return null; }
+    if (!grid.classList.contains('dragging')) { grid.classList.add('dragging'); if (grid.__wire) grid.__wire(); }
+    if (!mk) { mk = h('div', { class: 'dropmark' }); grid.appendChild(mk); }
+    if (ghost) ghost.style.display = 'none';
+    var under = document.elementFromPoint(x, y);
+    if (ghost) ghost.style.display = '';
+    var tile = under && under.closest('.cgrid .tile[data-drop]');
+    if (tile && +tile.dataset.drop !== src.slot) { mk.style.display = 'none'; return { el: tile, swap: +tile.dataset.drop }; }
+    var P = lvParts(), g = grid.getBoundingClientRect();
+    var tiles = {}; grid.querySelectorAll('.tile[data-drop]').forEach(function (t) { tiles[t.dataset.drop] = t.getBoundingClientRect(); });
+    var any = grid.querySelector('.tile[data-drop]'); if (!any) return null;
+    var r1 = any.getBoundingClientRect(), th = r1.height, tw = r1.width;
+    var top1 = null; Object.keys(tiles).forEach(function (k) { var s = lvSlot(+k); if (s && s.row === 0) top1 = tiles[k].top; });
+    if (top1 == null) top1 = r1.top;
+    var row = y > top1 + th + 6 ? 1 : 0;
+    var fork = grid.querySelector('.fork'), merge = grid.querySelector('.merge');
+    var fx = fork ? fork.getBoundingClientRect() : null, mx = merge ? merge.getBoundingClientRect() : null;
+    var part = row ? 'b' : 'a';
+    if (P.split && !row) part = x < fx.left + fx.width / 2 ? 'pre' : x > mx.left + mx.width / 2 ? 'post' : 'a';
+    var blocks = P[part].filter(function (b) { return b.slot !== src.slot; });
+    var free = P.free[part].concat(P.seg(src) === part ? [] : []).filter(function (f) { return f.slot !== src.slot; });
+    if (P.seg(src) === part) free.push(src);
+    var k = 0; blocks.forEach(function (b) { var r = tiles[b.slot]; if (r && x > r.left + r.width / 2) k++; });
+    var lo = k > 0 ? blocks[k - 1].index : -1, hi = k < blocks.length ? blocks[k].index : 99;
+    var fits = free.filter(function (f) { return f.index > lo && f.index < hi; });
+    var pick = fits[0] || (k >= blocks.length ? free.filter(function (f) { return f.index > lo; })[0] : null) || free[0];
+    if (!pick || pick.slot === src.slot) { mk.style.display = 'none'; return null; }
+    // the marker: a bar where the block would go (a box for a new path B)
+    var mxPos;
+    if (k > 0 && tiles[blocks[k - 1].slot]) mxPos = tiles[blocks[k - 1].slot].right + 3;
+    else if (k < blocks.length && tiles[blocks[k].slot]) mxPos = tiles[blocks[k].slot].left - 3;
+    else mxPos = part === 'post' && mx ? mx.right + 6 : (fx ? fx.right + 6 : r1.left);
+    var my = row ? (P.split ? top1 + th + 14 : top1 + th + 18) : top1;
+    mk.style.display = '';
+    mk.className = 'dropmark' + (row && !blocks.length ? ' box' : '');
+    mk.style.left = (mxPos - g.left - (row && !blocks.length ? 0 : 2)) + 'px';
+    mk.style.top = (my - g.top) + 'px';
+    mk.style.height = th + 'px';
+    mk.style.width = row && !blocks.length ? tw + 'px' : '';
+    return { el: null, move: pick.slot };
   }
 
   async function lvDrop(src, dst) {
@@ -1863,6 +2016,8 @@
           parse: function (t) { return lvParse(p, t); }, onchange: send });
       }
       cell.id = id;
+      var ca = lvCtlFor(x, paired, p.i);
+      if (ca) cell.appendChild(h('span', { class: 'kctl', title: 'Moved by ' + ctlName(ca.source) }, ctlName(ca.source)));
       grid.appendChild(cell);
     });
     if (!grid.firstChild) grid.appendChild(h('p', { class: 'muted small' }, 'No settings.'));
@@ -1878,6 +2033,11 @@
     if (x && x.paired != null) cur = 100;
     L.picker = { mode: mode, slot: slot, cat: cur || 3, q: '', stereo: false, current: x && lvIsBlock(x) ? x.model : null };
     render();
+  }
+  async function loadFavs() {
+    var f = await lv('favorites', {}, { dirty: false });
+    L.favs = Array.isArray(f) ? f : [];
+    if (L.picker) render();
   }
   function pickerSheet() {
     var pk = L.picker, list = h('div', { class: 'picklist blist' }), cats = h('div', { class: 'bcats' });
@@ -1895,6 +2055,8 @@
     function fill() {
       list.innerHTML = ''; cats.innerHTML = '';
       var q = pk.q.trim().toLowerCase();
+      if (pk.mode === 'add' && L.conn) cats.appendChild(h('button', { class: 'bcat' + (!q && pk.cat === 'fav' ? ' on' : ''), style: '--bc:#f5a524',
+        onclick: function () { pk.cat = 'fav'; pk.q = ''; search.value = ''; fill(); if (!L.favs) loadFavs(); } }, h('span', { class: 'bci' }, '♥'), h('span', null, 'Favorites')));
       if (recent.length) cats.appendChild(h('button', { class: 'bcat' + (!q && pk.cat === 'recent' ? ' on' : ''), style: '--bc:var(--muted)',
         onclick: function () { pk.cat = 'recent'; pk.q = ''; search.value = ''; fill(); } }, h('span', { class: 'bci' }, '★'), h('span', null, 'Recent')));
       LV.PICKER_ORDER.forEach(function (c) {
@@ -1903,6 +2065,18 @@
       });
       var found = [];
       if (q) LV.PICKER_ORDER.forEach(function (c) { LV.Catalog.choices(c, pk.stereo).forEach(function (m) { if (m.name.toLowerCase().indexOf(q) >= 0) found.push(m); }); });
+      else if (pk.cat === 'fav') {
+        if (!L.favs) list.appendChild(h('p', { class: 'muted', style: 'padding:12px' }, 'Reading your favourites from the pedal…'));
+        else if (!L.favs.length) list.appendChild(h('p', { class: 'muted', style: 'padding:12px' }, 'No favourites on the pedal. Save some in HX Edit or on the pedal.'));
+        else L.favs.forEach(function (f) {
+          var m = LV.Catalog.model(f.model);
+          list.appendChild(h('button', { class: 'pick', style: '--bc:' + m.color, onclick: function () {
+            var slot = pk.slot; L.picker = null; L.sel = slot; L.undo = [];
+            lv('addFavorite', { slot: slot, index: f.index }, { busy: true });
+          } }, f.name || m.name, h('span', { class: 'muted small', style: 'margin-left:8px' }, m.name)));
+        });
+        return;
+      }
       else if (pk.cat === 'recent') found = recent;
       else found = LV.Catalog.choices(pk.cat, pk.stereo);
       found.forEach(function (c) { list.appendChild(pickBtn(c)); });
@@ -1961,6 +2135,112 @@
   }
 
   // the model names from HX Edit
+  // ---------------------------------------------------------------- the pedal's own settings (live)
+  var GLOBALS = [
+    ['Inputs and outputs', [
+      [31, 'Input level', 'seg', [[false, 'Instrument'], [true, 'Line']]],
+      [94, 'Output level', 'seg', [[false, 'Instrument'], [true, 'Line']]],
+      [2, 'Send/Return L', 'seg', [[false, 'Instrument'], [true, 'Line']]],
+      [3, 'Send/Return R', 'seg', [[false, 'Instrument'], [true, 'Line']]],
+      [154, 'Return type', 'seg', [[0, 'Return'], [1, 'Aux in']]],
+      [156, 'Volume knob', 'seg', [[1, 'Phones'], [2, 'Main + phones']]],
+      [158, 'Phones monitor', 'seg', [[1, 'Main L/R'], [2, 'Send']]]]],
+    ['Preferences', [
+      [81, 'Bypass', 'seg', [[false, 'Analog'], [true, 'DSP']]],
+      [73, 'Snapshot edits', 'seg', [[0, 'Recall'], [1, 'Discard']]],
+      [27, 'Preset numbers', 'seg', [[false, '00A–41C'], [true, '000–125']]]]],
+    ['MIDI and tempo', [
+      [9, 'MIDI base channel', 'list', Array.from({ length: 16 }, function (_, i) { return [i, 'Channel ' + (i + 1)]; })],
+      [11, 'MIDI over USB', 'seg', [[false, 'Off'], [true, 'On']]],
+      [14, 'Tempo applies to', 'seg', [[0, 'Snapshot'], [1, 'Preset'], [2, 'Global']]],
+      [16, 'Tempo', 'knob', [40, 240, function (v) { return Math.round(v * 10) / 10 + ' BPM'; }]]]],
+    ['Global EQ', [
+      [199, 'Low cut', 'knob', [19.9, 500, function (v) { return v <= 20 ? 'Off' : Math.round(v) + ' Hz'; }]],
+      [190, 'Low freq', 'knob', [20, 1000, function (v) { return Math.round(v) + ' Hz'; }]],
+      [192, 'Low gain', 'knob', [-12, 12, function (v) { return (v > 0 ? '+' : '') + v.toFixed(1) + ' dB'; }]],
+      [193, 'Mid freq', 'knob', [100, 10000, function (v) { return v >= 1000 ? (v / 1000).toFixed(1) + ' kHz' : Math.round(v) + ' Hz'; }]],
+      [195, 'Mid gain', 'knob', [-12, 12, function (v) { return (v > 0 ? '+' : '') + v.toFixed(1) + ' dB'; }]],
+      [194, 'Mid Q', 'knob', [0.1, 10, function (v) { return v.toFixed(2); }]],
+      [196, 'High freq', 'knob', [1000, 20000, function (v) { return (v / 1000).toFixed(1) + ' kHz'; }]],
+      [198, 'High gain', 'knob', [-12, 12, function (v) { return (v > 0 ? '+' : '') + v.toFixed(1) + ' dB'; }]],
+      [200, 'High cut', 'knob', [1000, 20100, function (v) { return v >= 20000 ? 'Off' : (v / 1000).toFixed(1) + ' kHz'; }]]]]];
+
+  async function loadGlobals() {
+    if (!await ensureLive()) return;
+    var g = await lv('settings', {}, { dirty: false });
+    if (g && typeof g === 'object') { L.globals = g; render(); }
+  }
+  function pedalSettingsCard() {
+    var card = h('div', { class: 'card' }, h('div', { class: 'row nowrap' }, h('h2', { class: 'grow', style: 'margin:0' }, 'Pedal settings'),
+      L.globals ? h('button', { class: 'small', onclick: loadGlobals }, 'Read again') : null));
+    if (PF.isDemo || L.conn || pedalPresent()) { if (!L.globals && L.conn && !L.gLoading) { L.gLoading = true; loadGlobals().finally(function () { L.gLoading = false; }); } }
+    if (!L.globals) {
+      add(card, h('p', { class: 'muted' }, 'The HX Stomp\'s Global Settings — inputs and outputs, bypass, MIDI, tempo and the Global EQ — read from and written to the pedal.'));
+      add(card, h('button', { class: 'primary', onclick: loadGlobals }, L.conn ? 'Reading…' : 'Read from the pedal'));
+      return card;
+    }
+    var g = L.globals;
+    GLOBALS.forEach(function (grp) {
+      var rows = grp[1].filter(function (it) { return g[it[0]]; });
+      if (!rows.length) return;
+      add(card, h('h3', null, grp[0]));
+      var knobs = h('div', { class: 'knobs krow' });
+      rows.forEach(function (it) {
+        var id = it[0], cur = g[id];
+        function write(v) { var val = [cur[0], cur[0] === 'i' ? Math.round(v) : v]; g[id] = val; return lv('setting', { id: id, value: val }, { dirty: false }); }
+        if (it[2] === 'knob') {
+          knobs.appendChild(ctlKnob({ name: it[1], value: cur[1], min: it[3][0], max: it[3][1], fmt: it[3][2],
+            parse: function (t) { return parseFloat(String(t).replace(',', '.')); }, onchange: write }));
+        } else if (it[2] === 'list') {
+          add(card, h('div', { class: 'grow2' }, h('span', { class: 'glabel' }, it[1]),
+            dropdown({ value: cur[1], options: it[3], onchange: function (v) { write(+v).then(render); } })));
+        } else {
+          add(card, h('div', { class: 'grow2' }, h('span', { class: 'glabel' }, it[1]),
+            h('div', { class: 'seg' }, it[3].map(function (o) {
+              return h('button', { class: cur[1] === o[0] ? 'on' : '', onclick: function () { if (cur[1] !== o[0]) write(o[0]).then(render); } }, o[1]);
+            }))));
+        }
+      });
+      if (knobs.firstChild) add(card, knobs);
+    });
+    add(card, h('p', { class: 'muted small' }, 'Changes take effect on the pedal at once.'));
+    return card;
+  }
+
+  // ---------------------------------------------------------------- the pedal's user IRs (live)
+  async function loadIrs() {
+    if (!await ensureLive()) return;
+    var r = await lv('irList', {}, { dirty: false });
+    if (Array.isArray(r)) { L.irs = r; render(); }
+  }
+  function irCard() {
+    var card = h('div', { class: 'card' }, h('div', { class: 'row nowrap' }, h('h2', { class: 'grow', style: 'margin:0' }, 'Impulse responses'),
+      L.irs ? h('button', { class: 'small', onclick: loadIrs }, 'Read again') : null));
+    if (!L.irs) {
+      add(card, h('p', { class: 'muted' }, 'The user IRs stored on the pedal (128 places).'));
+      add(card, h('button', { onclick: loadIrs }, 'Show the IRs on the pedal'));
+      return card;
+    }
+    if (!L.irs.length) add(card, h('p', { class: 'muted' }, 'No IRs on the pedal.'));
+    var list = h('div', { class: 'irlist' });
+    L.irs.forEach(function (r) {
+      var more = h('button', { class: 'more', title: 'Rename or delete', onclick: function () {
+        popMenu(more, [['Rename…', async function () {
+          var v = await ask('Name for IR ' + (r.slot + 1), { input: r.name, max: 31, ok: 'Rename' });
+          if (v == null) return;
+          var d = await lv('irRename', { slot: r.slot, name: v.slice(0, 31) }, { busy: true, dirty: false }); if (Array.isArray(d)) { L.irs = d; render(); }
+        }], ['Delete…', async function () {
+          if (!await ask('Delete IR ' + (r.slot + 1) + ' "' + r.name + '" from the pedal? Presets that use it lose their IR. This can\'t be undone.', { ok: 'Delete', danger: true })) return;
+          var d = await lv('irDelete', { slot: r.slot }, { busy: true, dirty: false }); if (Array.isArray(d)) { L.irs = d; render(); toast('Deleted IR ' + (r.slot + 1)); }
+        }]]);
+      } }, '⋯');
+      list.appendChild(h('div', { class: 'pr' }, h('span', { class: 'num' }, String(r.slot + 1).padStart(3, '0')), h('span', { class: 'nmw' }, h('span', { class: 'nm' }, r.name || '(no name)')), more));
+    });
+    add(card, list);
+    add(card, h('p', { class: 'muted small' }, 'Uploading new IRs isn\'t supported yet; use HX Edit for that.'));
+    return card;
+  }
+
   /** Opens the file picker for the zip from HX Edit (Prepare-HX-model-names.cmd). */
   function importModelNames() {
     var input = h('input', { type: 'file', multiple: true, accept: '.zip,.sym,.bin,.json,.models', style: 'display:none', onchange: async function () {
@@ -2313,7 +2593,7 @@
       check(false, 'Rx MIDI Clock: USB or Auto (optional)', 'Page 1. Lets the app\'s MIDI clock set the pedal\'s tempo.'),
       h('p', { class: 'muted small', style: 'margin:10px 0 0' }, 'Other global settings (inputs/outputs, footswitches, EXP pedals, displays) can only be changed on the pedal or in HX Edit.')));
 
-    if (liveAvailable()) add(page, catalogCard(true));
+    if (liveAvailable()) { add(page, pedalSettingsCard()); add(page, irCard()); add(page, catalogCard(true)); }
 
     function sel(key, opts, after) {
       return dropdown({ value: CFG[key], options: opts, onchange: function (v) { CFG[key] = isNaN(+v) || key === 'port' ? v : +v; saveSettings(); if (after) after(); renderStatus(); } });

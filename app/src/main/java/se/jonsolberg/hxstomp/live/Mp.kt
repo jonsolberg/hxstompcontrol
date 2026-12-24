@@ -117,6 +117,9 @@ object Mp {
 
     // ------------------------------------------------------------------ writing (rmpv-style minimal widths)
 
+    /** A str written with a str16 header whatever its length (HX Edit's fixed-width name fields). */
+    class Str16(val latin1: String)
+
     fun encode(v: Any?): ByteArray = ByteArrayOutputStream().also { write(it, v) }.toByteArray()
 
     fun write(o: ByteArrayOutputStream, v: Any?) {
@@ -126,6 +129,7 @@ object Mp {
             is Int -> int(o, v.toLong())
             is Long -> int(o, v)
             is Float -> { o.write(0xca); be(o, v.toRawBits().toLong(), 4) }
+            is Str16 -> { val b = v.latin1.toByteArray(Charsets.ISO_8859_1); o.write(0xda); be(o, b.size.toLong(), 2); o.write(b) }
             is Double -> { o.write(0xcb); be(o, v.toRawBits(), 8) }
             is String -> {
                 val b = v.toByteArray(Charsets.UTF_8)

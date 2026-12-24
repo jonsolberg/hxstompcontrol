@@ -8,6 +8,7 @@
  */
 package se.jonsolberg.hxstomp.live
 
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -176,5 +177,31 @@ class LiveProtocolTest {
         val l = back[1L] as List<*>
         assertEquals(0.5f, l[0]); assertEquals(1.5, l[1]); assertEquals(-1L, l[2]); assertEquals(-200L, l[3])
         assertEquals(70000L, l[4]); assertEquals(true, l[5]); assertEquals(null, l[6]); assertEquals("abc", Mp.text(l[7]))
+    }
+
+    @Test fun settingsAndControllerBodiesAreByteExact() {
+        // fretwire's captured set_setting(134, 0, txn 0x03fa)
+        assertArrayEquals(byteArrayOf(0x83.toByte(), 0x66, 0xcd.toByte(), 0x03, 0xfa.toByte(), 0x64, 0x19, 0x65, 0x82.toByte(), 0x76, 0xcc.toByte(), 0x86.toByte(), 0x77, 0x00),
+            Edits.writeSetting(0x03fa, 134, Edits.Value.I(0)))
+        // op 37 {98: 16, 26: 0, 28: 2, 29: true, 74: 3, 71: 4, 129: false} — fretwire's live-verified shape
+        val a = Mp.read(Edits.assignParam(7, 16, false, 2, false, 3), 0).first as MpMap
+        assertEquals(37L, a[100L])
+        val t = a[101L] as MpMap
+        assertEquals(listOf(98L, 26L, 28L, 29L, 74L, 71L, 129L), t.entries.map { it.first })
+        assertEquals(listOf<Any?>(16L, 0L, 2L, true, 3L, 4L, false), t.entries.map { it.second })
+        // IR rename: the name in a 32-byte str16 field
+        val r = Edits.irRename(1, 5, "My cab")
+        val n = String(r, Charsets.ISO_8859_1).indexOf("My cab")
+        assertEquals(0xda, r[n - 3].toInt() and 0xff); assertEquals(0, r[n - 2].toInt()); assertEquals(32, r[n - 1].toInt())
+        assertEquals(n + 32, r.size)
+        // switch colour: Auto has its own op
+        assertEquals(62L, (Mp.read(Edits.switchColor(1, 0, null), 0).first as MpMap)[100L])
+        assertEquals(61L, (Mp.read(Edits.switchColor(1, 0, 8), 0).first as MpMap)[100L])
+    }
+
+    @Test fun presetCarriesSettingsAndControllers() {
+        val json = Parse.preset(javaClass.getResourceAsStream("/fretwire/preset1_stream.msgpack.bin")!!.readBytes())
+        assertTrue(json, json.contains("\"settings\":{"))
+        assertTrue(json, json.contains("\"ctl\":["))
     }
 }

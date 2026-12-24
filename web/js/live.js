@@ -369,9 +369,14 @@
       slots[19].model = 151; slots[19].params = [['f', 0], ['f', 0.5], ['f', 0], ['f', 0.5], ['b', false], ['f', 0]];
       slots[1] = blk(1, 2, true, -1, 0); slots[2] = blk(2, 0, true, -1, 1); slots[3] = blk(3, 10, true, 12, 0);
       slots[4] = blk(4, 4, false, -1, 2); slots[5] = blk(5, 6, true, -1, 3); slots[6] = blk(6, 9, true, -1, 0);
-      return { dsps: [{ dsp: 0, split: false, splitIndex: 10, mixerIndex: 19, slots: slots }], snapshot: 0, snapshots: ['Verse', 'Chorus', 'Solo'], switches: [], device: 'P33', focus: 2 };
+      return { dsps: [{ dsp: 0, split: false, splitIndex: 10, mixerIndex: 19, slots: slots }], snapshot: 0, snapshots: ['Verse', 'Chorus', 'Solo'], switches: [], device: 'P33', focus: 2,
+        settings: { 16: ['f', 120], 30: ['i', 0], 134: ['i', 0] }, ctl: [] };
     }
     var presets = {};
+    var globals = { 31: ['b', false], 94: ['b', false], 156: ['i', 1], 73: ['i', 0], 81: ['b', true], 27: ['b', false], 9: ['i', 0], 11: ['b', true], 14: ['i', 1], 16: ['f', 120],
+      190: ['f', 110], 191: ['f', 0.707], 192: ['f', 0], 193: ['f', 2000], 194: ['f', 0.707], 195: ['f', 0], 196: ['f', 8000], 197: ['f', 0.707], 198: ['f', 0], 199: ['f', 19.9], 200: ['f', 20100] };
+    var irs = [{ slot: 0, name: 'My 1x12 Green' }, { slot: 1, name: 'Studio 4x12 SM57' }, { slot: 4, name: 'Acoustic body' }];
+    var favs = [{ index: 0, model: 0, paired: null, name: 'Solo boost' }, { index: 1, model: 10, paired: 12, name: 'Clean rig' }, { index: 2, model: 7, paired: null, name: 'Slap echo' }];
     function clone(o) { return JSON.parse(JSON.stringify(o)); }
     function current() { return { info: { bank: 0, index: st.index, name: st.name, snapshot: st.p.snapshot }, preset: clone(st.p) }; }
     function load(i) {
@@ -423,6 +428,39 @@
           case 'delete': st.p.dsps[0].slots[a.slot] = { slot: a.slot, index: a.slot, kind: 8, row: slot(a.slot).row, params: [] }; return current();
           case 'assign': b = slot(a.slot); b.fs = a.on ? a.fs : 0; return current();
           case 'list': return PF.demoNames.map(function (n, i) { return { slot: i, name: n }; });
+          case 'settings': return clone(globals);
+          case 'setting': globals[a.id] = a.value; if (a.id === 16) st.p.settings[16] = a.value; return a.value;
+          case 'presetSetting': st.p.settings[a.id] = a.value; if (a.id === 16) globals[16] = a.value; return current();
+          case 'controller': {
+            var same = function (c) { return c.slot === a.slot && !!c.paired === !!a.paired && c.param === a.index; };
+            var c = st.p.ctl.filter(same)[0];
+            if (a.source != null) {
+              st.p.ctl = st.p.ctl.filter(function (q) { return !same(q); });
+              if (a.source > 0) { c = { source: a.source, slot: a.slot, paired: !!a.paired, param: a.index, cc: a.source === 8 ? 1 : 4, min: c ? c.min : null, max: c ? c.max : null }; st.p.ctl.push(c); }
+              else c = null;
+            }
+            if (c) { if (a.min) c.min = a.min; if (a.max) c.max = a.max; if (a.cc != null) c.cc = a.cc; }
+            return current();
+          }
+          case 'switch': {
+            var n = a.fs - 1, sw = st.p.switches[n] && st.p.switches[n][0] || { fs: a.fs, kind: 1, name: '' };
+            if ('momentary' in a) sw.momentary = !!a.momentary;
+            if ('label' in a) sw.label = a.label || null;
+            if ('color' in a) sw.color = a.color || null;
+            while (st.p.switches.length <= n) st.p.switches.push([]);
+            st.p.switches[n] = [sw];
+            return current();
+          }
+          case 'irList': return clone(irs);
+          case 'irRename': irs.forEach(function (r) { if (r.slot === a.slot) r.name = a.name; }); return clone(irs);
+          case 'irDelete': irs = irs.filter(function (r) { return r.slot !== a.slot; }); return clone(irs);
+          case 'favorites': return clone(favs);
+          case 'addFavorite': {
+            var f = favs.filter(function (q) { return q.index === a.index; })[0]; if (!f) throw new Error('No such favourite');
+            var fb = blk(a.slot, f.model, true, f.paired != null ? f.paired : -1, 0); fb.row = slot(a.slot).row; st.p.dsps[0].slots[a.slot] = fb;
+            st.p.dsps[0].split = st.p.dsps[0].slots.some(function (q) { return q.row === 1 && (q.kind === 6 || q.kind === 7); });
+            return current();
+          }
         }
         throw new Error('Unknown command ' + op);
       }

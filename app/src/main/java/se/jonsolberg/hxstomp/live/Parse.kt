@@ -29,6 +29,27 @@ object Parse {
         return if (total > 8 && total <= (1 shl 20)) total.toInt() else null
     }
 
+    /** The payload (key 104) of a complete reply. */
+    fun payload(reply: ByteArray): Any? {
+        val root = Mp.locateRoot(reply, 32) { Mp.get(it, 102) != null } ?: Mp.locateRoot(reply, 32) ?: return null
+        return Mp.get(root, 104)
+    }
+
+    /** IR directory entries: {112 slot, 109 name, 114/115 length}. Empty slots are left out. */
+    fun irDirectory(p: Any?): List<Map<String, Any?>> = (p as? List<*>)?.mapNotNull { e ->
+        val slot = Mp.long(Mp.get(e, 112)) ?: return@mapNotNull null
+        val mul = Mp.long(Mp.get(e, 114)) ?: 1L
+        if (mul == 0L) return@mapNotNull null
+        mapOf("slot" to slot, "name" to (Mp.text(Mp.get(e, 109)) ?: ""))
+    } ?: emptyList()
+
+    /** The favourites list: {118 index, 64 model, 105 cab (65535 none), 109 name}. */
+    fun favorites(p: Any?): List<Map<String, Any?>> = (p as? List<*>)?.mapNotNull { e ->
+        val index = Mp.long(Mp.get(e, 118)) ?: return@mapNotNull null
+        mapOf("index" to index, "model" to Mp.long(Mp.get(e, 64)),
+            "paired" to Mp.long(Mp.get(e, 105))?.takeIf { it in 0..65534 }, "name" to (Mp.text(Mp.get(e, 109)) ?: ""))
+    } ?: emptyList()
+
     data class Info(val bank: Long, val index: Long, val name: String, val snapshot: Long?) {
         fun json() = mapOf("bank" to bank, "index" to index, "name" to name, "snapshot" to snapshot)
     }
@@ -168,8 +189,32 @@ object Parse {
         val active = Mp.long(Mp.get(snaps, if (model == "P33") 6L else 8L))
         val names = (Mp.get(snaps, 10) as? List<*>)?.mapNotNull { Mp.text(Mp.get(it, 4)) } ?: emptyList()
 
+        // Per-preset settings (5): the same ids as the device settings (16 tempo, 30 In-Z, 134 Gtr Pad).
+        val settings = LinkedHashMap<String, Any?>()
+        (Mp.get(p, 5) as? MpMap)?.entries?.forEach { (k, v) -> if (k is Long) typed(v)?.let { settings[k.toString()] = it } }
+
+        // Parameter controllers (4): one list per source; each item {1: {0 source, 2 min, 3 max, 5 slot, 6 {28 cab, 29 param}}}.
+        val ctl = ArrayList<Map<String, Any?>>()
+        (Mp.get(p, 4) as? List<*>)?.forEachIndexed { source, items ->
+            (items as? List<*>)?.forEach { item ->
+                val e = Mp.get(item, 1) ?: item
+                val ref = Mp.get(e, 6) ?: return@forEach   // no parameter: an EXP bypass, shown by the block itself
+                ctl.add(mapOf(
+                    "source" to (Mp.long(Mp.get(e, 0)) ?: source.toLong()),
+                    "slot" to Mp.long(Mp.get(e, 5)),
+                    "paired" to (Mp.long(Mp.get(ref, 28)) == 1L),
+                    "param" to Mp.long(Mp.get(ref, 29)),
+                    "cc" to Mp.long(Mp.get(e, 1)),
+                    "min" to typed(Mp.get(e, 2)),
+                    "max" to typed(Mp.get(e, 3)),
+                ))
+            }
+        }
+
         val focus = Mp.get(p, 6)
         return Json.of(mapOf(
+            "settings" to settings,
+            "ctl" to ctl,
             "device" to model,
             "build" to Mp.text(Mp.get(device, 37)),
             "dsps" to dsps,

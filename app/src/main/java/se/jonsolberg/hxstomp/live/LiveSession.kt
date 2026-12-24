@@ -275,6 +275,135 @@ class LiveSession(
         settleFlash()
     }
 
+    // ------------------------------------------------------------------ queries
+
+    /** An edit-channel request whose reply carries data: returns the reply's payload (key 104). */
+    private fun query(body: ByteArray, what: String, cmd: Int = Wire.CMD_OPEN): Any? {
+        drain()
+        val t = Wire.replyTxn(body) ?: error("request without txn")
+        val started = now()
+        val ack = channelRequest(Wire.EDIT, cmd, tlv(Wire.OP_PARAM_SET, body), t)
+        Wire.rejection(ack.body)?.let { (rt, code) -> if (rt == t) throw LiveException(refusal(what, code)) }
+        val declared = Parse.declaredLength(ack.body)
+        val bytes = if (declared != null && ack.body.size < declared) readStream(ack.body, started, what) else {
+            val ch = Wire.EDIT
+            send(Frame(ch.host, ch.device, nextSeq(ch), Wire.CMD_CHUNK, curArg(ch)))
+            ack.body
+        }
+        ackStatus()
+        return Parse.payload(bytes)
+    }
+
+    /** A browse-envelope request (presets, IRs, favourites): the payload, reassembled when chunked. */
+    private fun browse(body: ByteArray, what: String, cmd: Int): Any? {
+        val t = Wire.replyTxn(body) ?: error("request without txn")
+        val started = now()
+        val ack = channelRequest(Wire.EDIT, cmd, tlv(Wire.OP_SESSION_OPEN, body), t)
+        Wire.rejection(ack.body)?.let { (rt, code) -> if (rt == t) throw LiveException(refusal(what, code)) }
+        val declared = Parse.declaredLength(ack.body)
+        val bytes = if (declared != null && ack.body.size < declared) readStream(ack.body, started, what) else ack.body
+        return Parse.payload(bytes)
+    }
+
+    private fun <T> browsing(f: () -> T): T {
+        drain(); drainWire(30, 128)
+        val t = bumpTxn()
+        channelRequest(Wire.EDIT, Wire.CMD_OPEN, tlv(Wire.OP_SESSION_OPEN, Edits.browseOpen(t)), t)
+        try { return f() } finally { drain(); ackStatus() }
+    }
+
+    /** Device-flash writes to the IR store sit inside one op-255 … op-254 session. */
+    private fun <T> irSession(f: () -> T): T {
+        drain(); drainWire(30, 128)
+        val t = bumpTxn()
+        browse(Edits.sessionBegin(t), "opening the IR store", Wire.CMD_OPEN)
+        try { return f() } finally {
+            runCatching { val e = bumpTxn(); browse(Edits.sessionEnd(e), "closing the IR store", Wire.CMD_STREAM) }
+            drain(); ackStatus()
+        }
+    }
+
+    // ------------------------------------------------------------------ device settings
+
+    /** Every global setting, id → value, in one read (op 85). */
+    fun readSettings(): Map<Long, Any?> {
+        val out = LinkedHashMap<Long, Any?>()
+        val p = query(Edits.readSettings(bumpTxn()), "reading the settings", Wire.CMD_STREAM)
+        val groups = (p as? MpMap)?.entries?.map { it.second } ?: (p as? List<*>) ?: emptyList<Any?>()
+        for (g in groups) (g as? List<*>)?.forEach { e ->
+            (e as? MpMap)?.entries?.forEach { (k, v) -> if (k is Long && v != null) out[k] = v }
+        }
+        return out
+    }
+
+    fun readSetting(id: Int): Any? = Mp.get(query(Edits.readSetting(bumpTxn(), id), "reading a setting", Wire.CMD_STREAM), 119)
+
+    /** Writes a setting. The value must have the type the pedal holds (it refuses others). */
+    fun writeSetting(id: Int, v: Edits.Value) = sendEdit(Edits.writeSetting(bumpTxn(), id, v), "the setting")
+
+    // ------------------------------------------------------------------ controllers and footswitches
+
+    fun assignController(slot: Int, paired: Boolean, param: Int, extra: Boolean, source: Int) =
+        sendEdit(Edits.assignParam(bumpTxn(), slot, paired, param, extra, source), "the controller")
+
+    fun controllerTravel(slot: Int, paired: Boolean, param: Int, extra: Boolean, max: Boolean, v: Edits.Value) =
+        sendEdit(Edits.assignTravel(bumpTxn(), max, slot, paired, param, extra, v), if (max) "the maximum" else "the minimum")
+
+    fun controllerCc(slot: Int, paired: Boolean, param: Int, extra: Boolean, cc: Int) =
+        sendEdit(Edits.assignCc(bumpTxn(), slot, paired, param, extra, cc), "the MIDI CC")
+
+    fun switchType(switch: Int, momentary: Boolean) = sendEdit(Edits.switchType(bumpTxn(), switch, momentary), "the switch type")
+    fun switchLabel(switch: Int, label: String?) = sendEdit(Edits.switchLabel(bumpTxn(), switch, label), "the switch label")
+    fun switchColor(switch: Int, color: Int?) = sendEdit(Edits.switchColor(bumpTxn(), switch, color), "the switch colour")
+
+    // ------------------------------------------------------------------ IRs and favourites
+
+    fun irList(): List<Map<String, Any?>> = browsing { Parse.irDirectory(browse(Edits.irList(bumpTxn()), "the IR list", Wire.CMD_OPEN)) }
+
+    fun irRename(slot: Int, name: String): List<Map<String, Any?>> {
+        val dir = irSession {
+            browse(Edits.irRename(bumpTxn(), slot, name), "renaming the IR", Wire.CMD_OPEN)
+            Parse.irDirectory(browse(Edits.irList(bumpTxn()), "the IR list", Wire.CMD_OPEN))
+        }
+        settleFlash()
+        return dir
+    }
+
+    fun irDelete(slot: Int): List<Map<String, Any?>> {
+        val dir = irSession {
+            browse(Edits.irDelete(bumpTxn(), slot), "deleting the IR", Wire.CMD_OPEN)
+            Parse.irDirectory(browse(Edits.irList(bumpTxn()), "the IR list", Wire.CMD_OPEN))
+        }
+        settleFlash()
+        return dir
+    }
+
+    fun favorites(): List<Map<String, Any?>> = browsing {
+        Parse.favorites(browse(Edits.favoritesList(bumpTxn()), "the favourites", Wire.CMD_STREAM))
+    }
+
+    /** Adds favourite [index] at [slot]: the model (and cab), then its stored values one by one. */
+    fun addFavorite(slot: Int, index: Int) {
+        val rec = browsing { browse(Edits.favoriteRead(bumpTxn(), index), "the favourite", Wire.CMD_STREAM) }
+        val body = Mp.get(rec, 20) ?: throw LiveException("The favourite didn't read")
+        val ref = Mp.get(body, 24)
+        val model = Mp.long(Mp.get(ref, 25))?.toInt() ?: throw LiveException("The favourite has no model")
+        val cab = Mp.long(Mp.get(ref, 26))?.toInt()?.takeIf { it in 0..0xFFFF } ?: -1
+        addBlock(slot, model, cab)
+        fun apply(group: Any?, paired: Boolean) {
+            val values = Mp.get(group, 4) as? List<*> ?: return
+            val listed = Mp.long(Mp.get(group, 3))?.toInt() ?: values.size
+            values.forEachIndexed { i, v ->
+                val tv = when (v) { is Float -> Edits.Value.F(v); is Double -> Edits.Value.F(v.toFloat()); is Long -> Edits.Value.I(v); is Boolean -> Edits.Value.B(v); else -> null }
+                    ?: return@forEachIndexed
+                if (i >= listed && i > listed) return@forEachIndexed // only one value sits after the listed ones
+                runCatching { setValue(slot, i, tv, paired, i >= listed) }.onFailure { log("!! favourite value $i: ${it.message}") }
+            }
+        }
+        apply(Mp.get(body, 11), false)
+        if (cab >= 0) apply(Mp.get(body, 12), true)
+    }
+
     // ------------------------------------------------------------------ reading
 
     private fun readPrologue(): Parse.Info? {

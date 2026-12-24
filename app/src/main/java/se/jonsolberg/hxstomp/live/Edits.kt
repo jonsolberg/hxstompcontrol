@@ -33,6 +33,23 @@ object Edits {
     const val OP_BROWSE_OPEN = 254L
     const val OP_PRESETS_OPEN = 0L
     const val OP_PRESETS_STREAM = 1L
+    const val OP_WRITE_SETTING = 25L
+    const val OP_READ_SETTINGS = 85L
+    const val OP_ASSIGN_PARAM = 37L
+    const val OP_ASSIGN_MIN = 65L
+    const val OP_ASSIGN_MAX = 66L
+    const val OP_ASSIGN_CC = 64L
+    const val OP_SWITCH_TYPE = 58L
+    const val OP_SWITCH_LABEL = 59L
+    const val OP_SWITCH_LABEL_CLEAR = 60L
+    const val OP_SWITCH_COLOR = 61L
+    const val OP_SWITCH_COLOR_AUTO = 62L
+    const val OP_IR_RENAME = 10L
+    const val OP_IR_LIST = 13L
+    const val OP_IR_DELETE = 15L
+    const val OP_SESSION_BEGIN = 255L
+    const val OP_FAV_LIST = 112L
+    const val OP_FAV_READ = 113L
 
     private fun body(txn: Int, op: Long, target: Any?): ByteArray =
         Mp.encode(MpMap(102L to txn.toLong(), 100L to op, 101L to target))
@@ -107,6 +124,45 @@ object Edits {
     fun readPrep(txn: Int) = body(txn, OP_READ_PREP, m(118L to 128L))
     fun readInfo(txn: Int) = body(txn, OP_READ_INFO, null)
     fun streamStart(txn: Int) = body(txn, OP_STREAM_START, null)
+
+    // ---- device settings (a flat numbered namespace; ids from fretwire's protocol notes)
+    fun readSetting(txn: Int, id: Int) = body(txn, OP_READ_PREP, m(118L to id.toLong()))
+    fun writeSetting(txn: Int, id: Int, value: Value) = body(txn, OP_WRITE_SETTING, m(118L to id.toLong(), 119L to value.wire()))
+    fun readSettings(txn: Int) = body(txn, OP_READ_SETTINGS, MpMap())
+
+    // ---- a parameter under a controller. Sources on an HX Stomp: 0 none, 1-2 EXP, 3-7 FS1-FS5, 8 MIDI, 9 snapshots.
+    private fun paramRef(slot: Int, paired: Boolean, param: Int, extra: Boolean) = listOf(
+        98L to slot.toLong(), 26L to (if (paired) 1L else 0L), 28L to (if (extra) 0L else param.toLong()), 29L to !extra)
+    fun assignParam(txn: Int, slot: Int, paired: Boolean, param: Int, extra: Boolean, source: Int) =
+        body(txn, OP_ASSIGN_PARAM, m(*(paramRef(slot, paired, param, extra) + listOf(74L to source.toLong(), 71L to 4L, 129L to false)).toTypedArray()))
+    fun assignTravel(txn: Int, max: Boolean, slot: Int, paired: Boolean, param: Int, extra: Boolean, value: Value) =
+        body(txn, if (max) OP_ASSIGN_MAX else OP_ASSIGN_MIN, m(*(paramRef(slot, paired, param, extra) + listOf(119L to value.wire())).toTypedArray()))
+    fun assignCc(txn: Int, slot: Int, paired: Boolean, param: Int, extra: Boolean, cc: Int) =
+        body(txn, OP_ASSIGN_CC, m(*(paramRef(slot, paired, param, extra) + listOf(71L to cc.toLong())).toTypedArray()))
+
+    // ---- footswitch type, label and LED colour (TonePush's ops 58-62; switch numbers zero-based)
+    fun switchType(txn: Int, switch: Int, momentary: Boolean) = body(txn, OP_SWITCH_TYPE, m(102L to switch.toLong(), 65L to momentary))
+    fun switchLabel(txn: Int, switch: Int, label: String?) =
+        if (label.isNullOrEmpty()) body(txn, OP_SWITCH_LABEL_CLEAR, m(102L to switch.toLong()))
+        else body(txn, OP_SWITCH_LABEL, m(102L to switch.toLong(), 109L to label))
+    /** [color] is HX Edit's footswitchLED index: 1 White … 10 Pink, 11 Off; 0 (or null) is Auto. */
+    fun switchColor(txn: Int, switch: Int, color: Int?) =
+        if (color == null || color <= 0) body(txn, OP_SWITCH_COLOR_AUTO, m(102L to switch.toLong()))
+        else body(txn, OP_SWITCH_COLOR, m(102L to switch.toLong(), 66L to color.toLong()))
+
+    // ---- the user IR store and the favourites (browse envelope)
+    fun sessionBegin(txn: Int) = body(txn, OP_SESSION_BEGIN, MpMap())
+    fun sessionEnd(txn: Int) = body(txn, OP_BROWSE_OPEN, MpMap())
+    fun irList(txn: Int) = body(txn, OP_IR_LIST, m(101L to 2L))
+    fun irDelete(txn: Int, slot: Int) = body(txn, OP_IR_DELETE, m(112L to slot.toLong()))
+    /** The name goes in a 32-byte NUL-padded field, as HX Edit sends it. */
+    fun irRename(txn: Int, slot: Int, name: String): ByteArray {
+        val raw = name.toByteArray(Charsets.UTF_8).let { if (it.size > 31) it.copyOf(31) else it }
+        val field = String(raw.copyOf(32), Charsets.ISO_8859_1)
+        return body(txn, OP_IR_RENAME, m(112L to slot.toLong(), 109L to Mp.Str16(field)))
+    }
+    fun favoritesList(txn: Int) = body(txn, OP_FAV_LIST, null)
+    fun favoriteRead(txn: Int, index: Int) = body(txn, OP_FAV_READ, m(118L to index.toLong()))
 
     fun browseOpen(txn: Int) = body(txn, OP_BROWSE_OPEN, MpMap())
     fun presetsOpen(txn: Int) = body(txn, OP_PRESETS_OPEN, null)
