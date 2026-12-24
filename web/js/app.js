@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.5.3';
+  var VERSION = '0.5.4';
   var PF = window.HXPlatform, HLX = window.HLX, CC = window.HXMidiMap.CC;
 
   // ------------------------------------------------------------------ settings (kept in the browser)
@@ -360,20 +360,18 @@
       momentary(b, CC.FS1 + i, i); return b;
     });
     add(page, h('div', { class: 'card ctlbar' }, h('div', { class: 'ibar' },
-      ibtn('tapBtn', 'tap', 'Tap', 'Tap tempo (CC 64)', tap),
       ibtn('tunerBtn', 'tuner', 'Tuner', 'Tuner on/off (CC 68)', function () { S.tuner = !S.tuner; cc(CC.TUNER, 127); refreshDirect(); }),
       ibtn('bypassBtn', 'power', 'Bypass', 'All bypass (CC 70)', function () { S.bypassed = !S.bypassed; cc(CC.ALL_BYPASS, S.bypassed ? 0 : 127); refreshDirect(); }),
-      ibtn(null, 'mode', 'Mode', 'Next footswitch mode (CC 71 = 4)', function () { cc(CC.MODE, 4); }),
+      modeButton(conn),
       ext)));
 
     // presets and snapshots: step through, jump, pick a snapshot
     var snapBtns = h('div', { class: 'seg snapseg' });
     for (var i = 0; i < snapCount(); i++) (function (i) {
-      snapBtns.appendChild(h('button', { class: S.snapshot === i ? 'on' : '', disabled: !conn, onclick: function () { selectSnapshot(i); } }, snapName(i)));
+      snapBtns.appendChild(h('button', { class: S.snapshot === i ? 'on' : '', disabled: !conn, onclick: function () { selectSnapshot(i); } }, h('span', { class: 'snum' }, i + 1), snapName(i) !== String(i + 1) ? h('span', { class: 'sname' }, snapName(i)) : null));
     })(i);
-    var jump = h('select', { class: 'grow', onchange: function () { selectPreset(+this.value); } },
-      h('option', { value: '', disabled: true, selected: S.preset == null }, 'Go to preset…'),
-      names().map(function (n, i) { return h('option', { value: i, selected: S.preset === i }, label(i) + (n ? '  ' + n : '')); }));
+    var jump = dropdown({ cls: 'grow', placeholder: 'Go to preset…', value: S.preset == null ? '' : S.preset, disabled: !conn,
+      options: names().map(function (n, i) { return [i, label(i) + (n ? '   ' + n : '')]; }), onchange: function (v) { selectPreset(+v); } });
     var looperState = { rec: 'Recording', dub: 'Overdubbing', play: 'Playing', stop: 'Stopped', once: 'Playing once' }[S.looper.state] || 'Ready';
     function lp(state, fn) { return function () { fn(); S.looper.state = state; refreshLooper(); }; }
     var tiles = h('div', { class: 'tiles' },
@@ -381,10 +379,8 @@
           h('button', { class: 'small', title: 'Big buttons for playing live, screen kept on', disabled: !conn, onclick: openStage }, ico('stage'), ' Stage')),
         bankGrid(conn),
         h('div', { class: 'row nowrap', style: 'margin-top:8px' }, jump),
-        h('div', { class: 'row nowrap', style: 'margin-top:10px' },
-          h('button', { class: 'icon', disabled: !conn, title: 'Previous snapshot (CC 69 = 9)', onclick: function () { selectSnapshot(9); } }, ico('prev')),
-          snapBtns,
-          h('button', { class: 'icon', disabled: !conn, title: 'Next snapshot (CC 69 = 8)', onclick: function () { selectSnapshot(8); } }, ico('next')))),
+        h('div', { class: 'snaplabel' }, 'Snapshot'),
+        snapBtns),
 
       h('div', { class: 'card looper', id: 'looperCard' },
         h('div', { class: 'row nowrap' }, h('h3', { style: 'margin:0', class: 'grow' }, 'Looper'),
@@ -476,9 +472,26 @@
     star: '<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.8l-5.2 2.8 1-5.8L3.5 9.7l5.9-.8z" fill="currentColor"/>',
     fs: '<circle cx="12" cy="12" r="7.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3.5" fill="currentColor"/>',
     prev: '<path d="M14.5 5.5L8 12l6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>',
-    next: '<path d="M9.5 5.5L16 12l-6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>'
+    next: '<path d="M9.5 5.5L16 12l-6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>',
+    m_stomp: '<circle cx="5" cy="15" r="2.6" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="15" r="2.6" fill="currentColor"/><circle cx="19" cy="15" r="2.6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 8h4M10 8h4M17 8h4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+    m_scroll: '<path d="M4 12h16M8 8l-4 4 4 4M16 8l4 4-4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+    m_preset: '<path d="M5 6h14M5 12h14M5 18h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="5" cy="12" r="2" fill="currentColor"/>',
+    m_snapshot: '<rect x="3.5" y="6.5" width="17" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12.5" r="3.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8.5 6.5l1.5-2h4l1.5 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
+    trash: '<path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M10.5 10.5v6M13.5 10.5v6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'
   };
   function ico(n) { return h('span', { class: 'ico', html: '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">' + ICONS[n] + '</svg>' }); }
+  // the footswitch modes (CC 71): the button shows the one the app last set
+  var FS_MODES = [['stomp', 'Stomp', 0], ['scroll', 'Scroll', 1], ['preset', 'Preset', 2], ['snapshot', 'Snapshot', 3]];
+  function modeButton(conn) {
+    var cur = FS_MODES.filter(function (m) { return m[0] === S.fsMode; })[0];
+    var b = ibtn('modeBtn', cur ? 'm_' + cur[0] : 'mode', cur ? cur[1] : 'Mode', 'Footswitch mode (CC 71)', function () {
+      popMenu(b, FS_MODES.map(function (m) {
+        return [m[1] + ' mode', function () { S.fsMode = m[0]; cc(CC.MODE, m[2]); render(); }, false, S.fsMode === m[0]];
+      }).concat([['Next mode', function () { S.fsMode = null; cc(CC.MODE, 4); render(); }]]));
+    });
+    b.disabled = !conn;
+    return b;
+  }
   function ibtn(id, icon, text, title, fn) {
     return h('button', { id: id, class: 'ib', disabled: !S.midi.connected, title: title, onclick: function (e) { buzz(); fn(e); } }, ico(icon), h('span', null, text));
   }
@@ -793,7 +806,7 @@
         h('button', { class: 'small', title: 'Show the current preset', disabled: S.preset == null, onclick: function () { var c = document.querySelector('.pr.cur'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'center' }); } }, '◎'),
         PF.Pedal.available() ? h('button', { class: 'small', title: 'Read the names from the pedal', onclick: readNames }, '⟳') : null,
         more),
-      h('p', { class: 'muted small', style: 'margin:6px 0 0' }, 'Tap to switch · ⋯ more · ★ favourite')));
+      h('p', { class: 'muted small', style: 'margin:6px 0 0' }, 'Tap to switch · ⋯ more' + (liveAvailable() ? ' · hold and drag to move' : '') + ' · ★ favourite')));
     var banks = h('div', { class: 'banks', id: 'banks' });
     add(page, banks);
     setTimeout(function () { drawBanks(); var c = document.querySelector('.pr.cur'); if (c) c.scrollIntoView({ block: 'center' }); }, 0);
@@ -825,8 +838,8 @@
     drawBanks(); refreshDirect();
   }
   /** Copies (or moves) a preset: load it on the pedal, save it in the other place (and empty the first). */
-  async function presetCopy(src, move) {
-    var dst = await pickTarget(move ? 'Move' : 'Copy', src); if (dst == null) return;
+  async function presetCopy(src, move, to) {
+    var dst = to != null ? to : await pickTarget(move ? 'Move' : 'Copy', src); if (dst == null) return;
     if (!isEmptySlot(dst) && !await ask(label(dst) + ' "' + nameOf(dst) + '" will be replaced.', { ok: 'Replace', danger: true })) return;
     if (!await ensureLive() || !await okToLeave()) return;
     var was = L.info ? L.info.index : null, name = nameOf(src) || 'New Preset';
@@ -841,8 +854,8 @@
     toast((move ? 'Moved to ' : 'Copied to ') + label(dst));
   }
   /** Swaps two presets, through an empty place. */
-  async function presetSwap(a) {
-    var b = await pickTarget('Swap', a); if (b == null) return;
+  async function presetSwap(a, to) {
+    var b = to != null ? to : await pickTarget('Swap', a); if (b == null) return;
     var temp = -1; for (var i = count() - 1; i >= 0; i--) if (i !== a && i !== b && isEmptySlot(i)) { temp = i; break; }
     if (temp < 0) { toast('Swapping needs one empty preset to pass through. Delete one first.', 'err'); return; }
     if (!await ensureLive() || !await okToLeave()) return;
@@ -925,13 +938,24 @@
   function presetRow(s) {
     var inSet = S.set && S.set.presets[s] && !HLX.isEmptyPreset(S.set.presets[s]);
     var inf = SETINFO[s], live = S.live && S.live.conn;
-    return h('div', { class: 'pr' + (S.preset === s ? ' cur' : ''), 'data-slot': s, onclick: function () { buzz(); selectPreset(s); } },
+    var row = h('div', { class: 'pr' + (S.preset === s ? ' cur' : ''), 'data-slot': s, 'data-drop': s, onclick: function () { if (row.__dragged) return; buzz(); selectPreset(s); } },
       h('span', { class: 'num' }, label(s)),
       h('span', { class: 'nmw' },
         h('span', { class: 'nm' + (nameOf(s) ? '' : ' muted') }, nameOf(s) || 'New Preset'),
         inf && inf.blocks && inf.blocks.length ? h('span', { class: 'dots' }, inf.blocks.slice(0, 10).map(function (x) { return h('i', { style: 'background:' + x.c + (x.on ? '' : ';opacity:.35'), title: x.n }); })) : null),
       h('button', { class: 'more', title: 'Rename, copy, move, delete…', onclick: function (e) { e.stopPropagation(); presetMenu(this, s); } }, '⋯'),
       h('button', { class: 'star' + (isFav(s) ? ' on' : ''), title: isFav(s) ? 'Unstar' : 'Star', onclick: function (e) { e.stopPropagation(); toggleFav(s); this.classList.toggle('on', isFav(s)); if (S.favOnly) drawBanks(); } }, ico('star')));
+    // hold a preset and drop it on another: move, swap or copy (on the pedal)
+    if (liveAvailable()) dragChip(row, function (t) { presetDropMenu(t, s, +t.dataset.drop); });
+    return row;
+  }
+  function presetDropMenu(target, src, dst) {
+    if (src === dst) return;
+    var empty = isEmptySlot(dst), what = label(dst) + (empty ? '' : ' "' + (nameOf(dst) || '') + '"');
+    popMenu(target, [
+      [(empty ? 'Move to ' : 'Move here, replacing ') + what, function () { presetCopy(src, true, dst); }],
+      empty ? null : ['Swap with ' + what, function () { presetSwap(src, dst); }],
+      [(empty ? 'Copy to ' : 'Copy here, replacing ') + what, function () { presetCopy(src, false, dst); }]], { wide: true });
   }
   function refreshPresetMarks() {
     document.querySelectorAll('.pr').forEach(function (r) { r.classList.toggle('cur', +r.dataset.slot === S.preset); });
@@ -1003,17 +1027,19 @@
       ghost = over = null; st = null;
     }
     function place(x, y) {
-      ghost.style.left = (x - ghost.offsetWidth / 2) + 'px'; ghost.style.top = (y - ghost.offsetHeight / 2) + 'px';
+      ghost.style.left = (st.ox != null ? (el.classList.contains('pr') ? st.lx : x - st.ox) : x - ghost.offsetWidth / 2) + 'px';
+      ghost.style.top = (st.oy != null ? y - st.oy : y - ghost.offsetHeight / 2) + 'px';
       var sc = el.closest('.chaintiles');
       if (sc) { var r = sc.getBoundingClientRect(); if (x < r.left + 36) sc.scrollLeft -= 12; else if (x > r.right - 36) sc.scrollLeft += 12; }
       var m = $('main');
-      if (handle && m) { var mr = m.getBoundingClientRect(); if (y < mr.top + 60) m.scrollTop -= 10; else if (y > mr.bottom - 120) m.scrollTop += 10; }
+      if (m) { var mr = m.getBoundingClientRect(); if (y < mr.top + 60) m.scrollTop -= 10; else if (y > mr.bottom - 120) m.scrollTop += 10; }
       var t = document.elementFromPoint(x, y); t = t && t.closest('[data-drop]');
       if (t === el) t = null;
       if (t !== over) { if (over) over.classList.remove('dropover'); over = t; if (over) over.classList.add('dropover'); }
     }
     function begin() {
       st.on = true;
+      var er = el.getBoundingClientRect(); st.ox = st.x - er.left; st.oy = st.y - er.top; st.lx = er.left;
       ghost = el.cloneNode(true); ghost.classList.add('ghost'); ghost.classList.remove('sel');
       ghost.style.width = el.offsetWidth + 'px';
       document.body.appendChild(ghost);
@@ -1202,24 +1228,41 @@
     w.__set = function (x) { on = !!x; b.classList.toggle('on', on); b.textContent = on ? 'ON' : 'OFF'; };
     return w;
   }
+  /** A drop-down in the app's own look (the system's list doesn't follow the theme). options: [[value, label]] */
+  function dropdown(o) {
+    var b = h('button', { class: 'dropdown ' + (o.cls || ''), disabled: !!o.disabled, title: o.title || '' });
+    function text() { var hit = o.options.filter(function (x) { return String(x[0]) === String(o.value); })[0]; b.textContent = ''; b.appendChild(h('span', { class: 'dv' }, hit ? hit[1] : (o.placeholder || '—'))); b.appendChild(h('span', { class: 'dcar' }, '▾')); }
+    b.onclick = function () {
+      popMenu(b, o.options.map(function (x) {
+        return [x[1], function () { if (!o.keep) o.value = x[0]; text(); o.onchange(x[0]); }, false, String(x[0]) === String(o.value)];
+      }), { wide: true });
+    };
+    b.__set = function (v) { o.value = v; text(); };
+    text();
+    return b;
+  }
   function listCell(name, value, labels, base, onchange) {
-    var s = h('select', { class: 'ksel', onchange: function () { onchange(+this.value); } },
-      labels.map(function (lab, k) { return h('option', { value: base + k, selected: Math.round(value) === base + k }, lab); }));
+    var s = dropdown({ cls: 'ksel', value: Math.round(value), options: labels.map(function (lab, k) { return [base + k, lab]; }), onchange: function (v) { onchange(+v); } });
     var w = h('div', { class: 'kcell wide' }, h('div', { class: 'kbox' }, s), h('div', { class: 'kname' }, name), h('div', { class: 'kv dim' }, ''));
-    w.__set = function (x) { s.value = x; };
+    w.__set = function (x) { s.__set(Math.round(x)); };
     return w;
   }
   /** A small menu under a button. items: [label, action, disabled?] */
-  function popMenu(anchor, items) {
+  function popMenu(anchor, items, opt) {
+    opt = opt || {};
     var old = document.querySelector('.popmenu'); if (old) { old.remove(); if (old.__for === anchor) return; }
     var m = h('div', { class: 'popmenu' }, items.filter(Boolean).map(function (it) {
-      return h('button', { disabled: !!it[2], onclick: function () { m.remove(); it[1](); } }, it[0]);
+      return h('button', { class: it[3] ? 'cur' : '', disabled: !!it[2], onclick: function () { m.remove(); it[1](); } }, it[0]);
     }));
     m.__for = anchor;
     document.body.appendChild(m);
-    var r = anchor.getBoundingClientRect();
-    m.style.top = (r.bottom + 4) + 'px';
-    m.style.left = Math.max(8, Math.min(window.innerWidth - m.offsetWidth - 8, r.right - m.offsetWidth)) + 'px';
+    var r = anchor.getBoundingClientRect(), below = window.innerHeight - r.bottom - 12, above = r.top - 12;
+    if (opt.wide) m.style.minWidth = r.width + 'px';
+    var up = m.offsetHeight > below && above > below;
+    m.style.maxHeight = Math.max(160, up ? above : below) + 'px';
+    m.style.top = (up ? Math.max(8, r.top - 4 - Math.min(m.offsetHeight, above)) : r.bottom + 4) + 'px';
+    m.style.left = Math.max(8, Math.min(window.innerWidth - m.offsetWidth - 8, opt.wide ? r.left : r.right - m.offsetWidth)) + 'px';
+    var cur = m.querySelector('.cur'); if (cur) cur.scrollIntoView({ block: 'center' });
     setTimeout(function () {
       document.addEventListener('pointerdown', function close(e) { if (!m.contains(e.target)) { m.remove(); document.removeEventListener('pointerdown', close, true); } }, true);
     }, 0);
@@ -1305,7 +1348,7 @@
         h('button', { class: 'primary small', onclick: liveSave }, 'Save'),
         more),
       h('div', { class: 'snaps' }, names.map(function (n, i) {
-        return h('button', { class: L.p.snapshot === i ? 'on' : '', onclick: function () { L.undo = []; lv('snapshot', { index: i }, { render: true, dirty: false }); } }, n || ('Snapshot ' + (i + 1)));
+        return h('button', { class: L.p.snapshot === i ? 'on' : '', title: 'Snapshot ' + (i + 1), onclick: function () { L.undo = []; lv('snapshot', { index: i }, { render: true, dirty: false }); } }, h('span', { class: 'snum' }, i + 1), h('span', { class: 'sname' }, n || 'Snapshot ' + (i + 1)));
       }))));
 
     // One picture of the chain, left to right like the pedal and HX Edit, and one place to edit the
@@ -1368,7 +1411,7 @@
       h('button', { disabled: !lvStepTarget(x, 1), title: 'Move right', onclick: function () { var t = lvStepTarget(x, 1); if (t) lvDrop(x.slot, t.slot); } }, '▶'),
       other >= 0 ? h('button', { class: 'ia-wide', onclick: function () { L.undo = []; lvSwapKeep(x.slot, other, paired ? x.paired : -1); } }, m.variant === 'Mono' ? 'Make stereo' : 'Make mono') : null,
       h('button', { class: 'ia-wide', onclick: function () { lvToPath(x, x.row ? 0 : 1); } }, 'To path ' + (x.row ? 'A' : 'B')),
-      h('button', { class: 'dangerish ia-del', onclick: async function () { if (await ask('Remove ' + m.name + ' from the preset?', { ok: 'Remove', danger: true })) { L.sel = null; L.undo = []; lv('delete', { slot: x.slot }, { busy: true }); } }, title: 'Remove the block' }, '🗑'));
+      h('button', { class: 'dangerish ia-del', onclick: async function () { if (await ask('Remove ' + m.name + ' from the preset?', { ok: 'Remove', danger: true })) { L.sel = null; L.undo = []; lv('delete', { slot: x.slot }, { busy: true }); } }, title: 'Remove the block' }, ico('trash')));
     add(body, actions);
     if (paired) add(body, h('div', { class: 'seg tabs2' },
       h('button', { class: showCab ? '' : 'on', onclick: function () { L.cabTab = false; L.focus = null; render(); } }, m.name),
@@ -1577,7 +1620,7 @@
     if (P.output) put(lvJack(P.output, 'OUT'), col('io'), 1);
     var nb = cols.filter(function (w) { return w === 'b'; }).length;
     var grid = h('div', { class: 'cgrid hxstage' + (split ? ' two' : '') + (nb <= 4 ? ' roomy' : '') });
-    grid.style.gridTemplateColumns = cols.map(function (w) { return w === 'io' ? (innerWidth <= 600 ? '0px' : '24px') : w === 'n' ? (innerWidth <= 600 ? '18px' : '24px') : 'minmax(0, 88px)'; }).join(' ');
+    grid.style.gridTemplateColumns = cols.map(function (w) { return w === 'io' ? (innerWidth <= 600 ? '0px' : '24px') : w === 'n' ? '36px' : 'minmax(0, 88px)'; }).join(' ');
     grid.style.setProperty('--cols', cols.filter(function (w) { return w === 'b'; }).length);
     cells.forEach(function (c) { grid.appendChild(c); });
     if (split) grid.appendChild(h('span', { class: 'lanetag', style: 'grid-column:' + first + ';grid-row:2' }));
@@ -2184,9 +2227,9 @@
   function setlistCard() {
     var sl = S.set;
     return h('div', { class: 'card' }, h('div', { class: 'row' }, h('b', null, 'Setlist: ' + sl.fileName), h('span', { class: 'grow' }),
-      h('select', { onchange: function () { if (this.value !== '') openFromSetlist(+this.value); } },
-        h('option', { value: '' }, 'Open a preset from the setlist…'),
-        sl.presets.map(function (pp, i) { return HLX.isEmptyPreset(pp) ? null : h('option', { value: i }, label(i) + '  ' + HLX.presetName(pp)); })),
+      dropdown({ placeholder: 'Open a preset from the setlist…', keep: true, value: '',
+        options: sl.presets.map(function (pp, i) { return HLX.isEmptyPreset(pp) ? null : [i, label(i) + '  ' + HLX.presetName(pp)]; }).filter(Boolean),
+        onchange: function (v) { openFromSetlist(+v); } }),
       h('button', { onclick: saveSetlist, title: 'Experimental: save the whole setlist with your changes' }, 'Save setlist .hls'),
       h('button', { onclick: function () { S.set = null; render(); } }, 'Close')));
   }
@@ -2260,8 +2303,7 @@
       h('p', { class: 'muted small', style: 'margin:10px 0 0' }, 'Other global settings (inputs/outputs, footswitches, EXP pedals, displays) can only be changed on the pedal or in HX Edit.')));
 
     function sel(key, opts, after) {
-      return h('select', { onchange: function () { CFG[key] = isNaN(+this.value) || key === 'port' ? this.value : +this.value; saveSettings(); if (after) after(); renderStatus(); } },
-        opts.map(function (o) { return h('option', { value: o[0], selected: String(CFG[key]) === String(o[0]) }, o[1]); }));
+      return dropdown({ value: CFG[key], options: opts, onchange: function (v) { CFG[key] = isNaN(+v) || key === 'port' ? v : +v; saveSettings(); if (after) after(); renderStatus(); } });
     }
     var chs = []; for (var c = 1; c <= 16; c++) chs.push([c, 'Channel ' + c]);
     var ports = (S.midi.ports || []).map(function (n) { return [n, n]; });
