@@ -95,6 +95,17 @@ object Parse {
         // The footswitch layout (3 → 8): one list of nodes per footswitch position.
         val switches = ArrayList<List<Map<String, Any?>>>()
         val bySlot = HashMap<Long, Map<String, Any?>>()
+        // A block's on/off on a MIDI CC (HXtra's FS6-FS10 are CC 20-24): an item with no parameter in the MIDI list of the controller table (4).
+        val bypassCc = HashMap<Long, Long>()
+        (Mp.get(p, 4) as? List<*>)?.forEachIndexed { source, items ->
+            (items as? List<*>)?.forEach { item ->
+                val e = Mp.get(item, 1) ?: item
+                if (Mp.get(e, 6) != null) return@forEach
+                val src = Mp.long(Mp.get(e, 0)) ?: source.toLong()
+                val slot = Mp.long(Mp.get(e, 5)); val cc = Mp.long(Mp.get(e, 1))
+                if (src == 8L && slot != null && cc != null) bypassCc[slot] = cc
+            }
+        }
         (Mp.get(Mp.get(p, 3), 8) as? List<*>)?.forEachIndexed { pos, nodes ->
             val list = ArrayList<Map<String, Any?>>()
             (nodes as? List<*>)?.forEach { node ->
@@ -172,6 +183,7 @@ object Parse {
                     m["color"] = fs?.get("color")
                     m["momentary"] = fs?.get("momentary") ?: false
                     m["fsName"] = fs?.get("name") // the pedal's own model name, if it's on a switch
+                    bypassCc[wire]?.let { m["fsCc"] = it }
                 }
                 out.add(m)
             }

@@ -1049,3 +1049,10 @@ nav.tabs button.on { color: var(--text); font-weight: 700; }
 .hxstage .jack, .hxstage .wnode { background: var(--stg-node); border-color: var(--stg-wire); color: var(--stg-nodeink); }
 .hxstage .jack.sel, .hxstage .wnode.sel { background: var(--stg-ink); color: var(--stg); border-color: var(--stg-ink); box-shadow: 0 0 0 3px var(--stg), 0 0 0 5px var(--stg-ink); }
 .hxstage .chainempty { color: var(--stg-empty); border-color: var(--stg-wire); }
+
+/* 0.6.21 HXtra's FS6-FS10 */
+.vfsrow { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.vfs { display: flex; flex-direction: column; align-items: center; gap: 3px; min-height: 52px; padding: 6px 2px; min-width: 0; }
+.vfs b { font: 700 14px/1 var(--cond); letter-spacing: .04em; }
+.vfs span { font-size: 10.5px; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
+.vfs.on span { color: inherit; opacity: .8; }

@@ -237,6 +237,8 @@ class LiveSession(
         if (on) Edits.bypassToSwitch(bumpTxn(), slot, switchZeroBased) else Edits.bypassOffSwitch(bumpTxn(), slot, switchZeroBased),
         "the footswitch assignment")
 
+    fun assignBypassMidi(slot: Int, cc: Int) = sendEdit(Edits.bypassToMidi(bumpTxn(), slot, cc), "the footswitch assignment")
+
     fun selectPreset(bank: Int, index: Int) {
         sendEdit(Edits.selectPreset(bumpTxn(), bank, index), "the preset change")
         // The pedal answers "accepted" at once and loads the preset just after; wait until it says so.

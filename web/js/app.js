@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.6.20';
+  var VERSION = '0.6.21';
   var PF = window.HXPlatform, HLX = window.HLX, CC = window.HXMidiMap.CC;
 
   // ------------------------------------------------------------------ settings (kept in the browser)
@@ -420,6 +420,8 @@
         h('div', { class: 'snaplabel' }, 'Snapshot'),
         snapBtns),
 
+      hxtra() ? extraFsCard(conn) : null,
+
       h('div', { class: 'card tempocard' },
         h('div', { class: 'tempobox' },
           h('button', { class: 'tstep', disabled: !conn, title: 'Slower', onclick: function () { buzz(); setTempo(Math.max(30, Math.round(S.tempo) - 1)); } }, '−'),
@@ -514,6 +516,20 @@
   }
   function ibtn(id, icon, text, title, fn) {
     return h('button', { id: id, class: 'ib', disabled: !S.midi.connected, title: title, onclick: function (e) { buzz(); fn(e); } }, ico(icon), h('span', null, text));
+  }
+  /** HXtra's virtual footswitches FS6–FS10 (MIDI CC 20–24): on the pedal they are long presses. Each tap here turns one on or off. */
+  function extraFsCard(conn) {
+    S.vfs = S.vfs || [false, false, false, false, false];
+    var row = h('div', { class: 'vfsrow' });
+    for (var k = 0; k < 5; k++) (function (k) {
+      var blocks = L.p && L.p.dsps ? lvSlots().filter(function (x) { return lvIsBlock(x) && x.fsCc === 20 + k; }).map(function (x) { return LV.Catalog.model(x.model).name; }) : [];
+      var b = h('button', { class: 'vfs' + (S.vfs[k] ? ' on' : ''), disabled: !conn, title: 'MIDI CC ' + (20 + k), onclick: function () {
+        buzz(); S.vfs[k] = !S.vfs[k]; cc(20 + k, S.vfs[k] ? 127 : 0); b.classList.toggle('on', S.vfs[k]);
+      } }, h('b', null, 'FS' + (6 + k)), h('span', null, blocks.join(', ') || ' '));
+      row.appendChild(b);
+    })(k);
+    return h('div', { class: 'card' }, h('h3', { style: 'margin:0 0 8px' }, 'Extra footswitches (HXtra)'), row,
+      h('p', { class: 'muted small', style: 'margin:6px 0 0' }, 'Long presses on the pedal. Put a block on one with its FS button in the editor.'));
   }
   function looperCard() {
     var lp = function (k, fn) { return function () { fn(); S.looper.state = k; refreshLooper(); }; };
@@ -1469,18 +1485,25 @@
     if (snapCount() > 1) add(body, h('p', { class: 'muted small snaphint' }, 'On/off is kept per snapshot. A setting only differs per snapshot when it is on ', h('b', null, 'Snapshots'), ' under Controllers.'));
     return body;
   }
+  /** Which footswitch turns a block on and off: 1–5, or 6–10 for HXtra's FS6–FS10 (MIDI CC 20–24). */
+  function lvFsOf(x) { return x.fs || (x.fsCc >= 20 && x.fsCc <= 24 ? x.fsCc - 14 : 0); }
   function lvFsButton(x) {
+    var cur = lvFsOf(x);
     var b = h('button', { onclick: function () {
-      popMenu(b, [0, 1, 2, 3, 4, 5].map(function (n) {
-        return [(n === (x.fs || 0) ? '✓ ' : '') + (n ? 'Footswitch ' + n + (n > 3 ? ' (external)' : '') : 'No footswitch'), async function () {
-          if (n === (x.fs || 0)) return;
+      var ns = hxtra() ? [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10] : [0, 1, 2, 3, 4, 5];
+      popMenu(b, ns.map(function (n) {
+        var text = !n ? 'No footswitch' : n <= 5 ? 'Footswitch ' + n + (n > 3 ? ' (external)' : '') : 'FS' + n + ' (HXtra, MIDI CC ' + (n + 14) + ')';
+        return [text, async function () {
+          if (n === cur) return;
           L.undo = [];
           if (x.fs) { if (!await lv('assign', { slot: x.slot, fs: x.fs, on: false })) return render(); }
-          if (n) await lv('assign', { slot: x.slot, fs: n, on: true });
+          if (cur > 5 && n <= 5) { if (!await lv('assign', { slot: x.slot, cc: 0 })) return render(); }
+          if (n > 5) await lv('assign', { slot: x.slot, cc: n + 14 });
+          else if (n) await lv('assign', { slot: x.slot, fs: n, on: true });
           render();
-        }];
+        }, null, n === cur];
       }));
-    } }, x.fs ? 'FS' + x.fs : 'FS –');
+    } }, cur ? 'FS' + cur : 'FS –');
     b.className = 'ia-fs'; b.title = 'Which footswitch turns this block on and off';
     return b;
   }
@@ -1914,7 +1937,7 @@
         if (L.sel !== x.slot) { L.sel = x.slot; L.picker = null; render(); }
       } },
       catIcon(x.kind === 7 ? 15 : m.cat),
-      x.fs ? h('span', { class: 'tfs' }, x.fs) : null);
+      lvFsOf(x) ? h('span', { class: 'tfs' }, lvFsOf(x)) : null);
     return dragChip(el, function (t) {
       if (t.swap != null) lvDrop(x.slot, t.swap);
       else if (t.part) lvInsert(x, t.part, t.k);

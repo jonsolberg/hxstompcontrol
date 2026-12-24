@@ -167,7 +167,11 @@ class LiveRunner(
                 "io" -> { s.setIo(int(a, "slot"), (a["input"] as? Number)?.toInt(), (a["output"] as? Number)?.toInt()); preset() }
                 "move" -> { s.moveBlock(int(a, "src"), int(a, "dst")); preset() }
                 "delete" -> { s.deleteBlock(int(a, "slot")); preset() }
-                "assign" -> { s.assignSwitch(int(a, "slot"), int(a, "fs") - 1, a["on"] == true); preset() }
+                "assign" -> {
+                    if (a["cc"] != null) s.assignBypassMidi(int(a, "slot"), int(a, "cc"))   // HXtra's FS6-FS10 (CC 20-24); 0 takes it away
+                    else s.assignSwitch(int(a, "slot"), int(a, "fs") - 1, a["on"] == true)
+                    preset()
+                }
                 "settings" -> Json.of(s.readSettings().mapKeys { it.key.toString() }.mapValues { Parse.typed(it.value) })
                 "setting" -> { s.writeSetting(int(a, "id"), value(a["value"])); Json.of(Parse.typed(s.readSetting(int(a, "id")))) }
                 "presetSetting" -> { s.writeSetting(int(a, "id"), value(a["value"])); preset() }

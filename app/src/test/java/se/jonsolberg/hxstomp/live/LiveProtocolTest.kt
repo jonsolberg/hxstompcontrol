@@ -189,6 +189,10 @@ class LiveProtocolTest {
         val t = a[101L] as MpMap
         assertEquals(listOf(98L, 26L, 28L, 29L, 74L, 71L, 129L), t.entries.map { it.first })
         assertEquals(listOf<Any?>(16L, 0L, 2L, true, 3L, 4L, false), t.entries.map { it.second })
+        // HXtra's FS6: a block's on/off on MIDI CC 20 (hxtra-editor's assign_bypass_midi)
+        val v = (Mp.read(Edits.bypassToMidi(8, 4, 20), 0).first as MpMap)[101L] as MpMap
+        assertEquals(listOf(98L, 95L, 96L, 74L, 71L), v.entries.map { it.first })
+        assertEquals(listOf<Any?>(4L, 5L, 300L, 0L, 20L), v.entries.map { it.second })
         // IR rename: the name in a 32-byte str16 field
         val r = Edits.irRename(1, 5, "My cab")
         val n = String(r, Charsets.ISO_8859_1).indexOf("My cab")

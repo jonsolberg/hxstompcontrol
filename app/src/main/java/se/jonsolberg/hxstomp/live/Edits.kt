@@ -123,6 +123,12 @@ object Edits {
     /** Footswitch numbers are zero-based here (FS1 = 0). */
     fun bypassToSwitch(txn: Int, slot: Int, switch: Int) = body(txn, OP_BYPASS_TO_SWITCH, m(98L to slot.toLong(), 102L to switch.toLong()))
     fun bypassOffSwitch(txn: Int, slot: Int, switch: Int) = body(txn, OP_BYPASS_OFF_SWITCH, m(98L to slot.toLong(), 102L to switch.toLong()))
+    /**
+     * A block's on/off on a MIDI CC (op 37 on the bypass address {95: 5, 96: 300}, source 0, the CC in 71; the pedal then
+     * reports source 8). CC 20-24 are HXtra's virtual footswitches FS6-FS10 (hxtra-editor, stomp.rs). cc 0 takes it away.
+     */
+    fun bypassToMidi(txn: Int, slot: Int, cc: Int) =
+        body(txn, OP_ASSIGN_PARAM, m(98L to slot.toLong(), 95L to 5L, 96L to 300L, 74L to 0L, 71L to cc.toLong()))
 
     fun readOpen(txn: Int) = body(txn, OP_READ_OPEN, MpMap())
     fun readPrep(txn: Int) = body(txn, OP_READ_PREP, m(118L to 128L))

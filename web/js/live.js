@@ -459,7 +459,7 @@
             return current();
           }
           case 'delete': forget(a.slot); st.p.dsps[0].slots[a.slot] = { slot: a.slot, index: a.slot, kind: 8, row: slot(a.slot).row, params: [] }; return current();
-          case 'assign': b = slot(a.slot); b.fs = a.on ? a.fs : 0; return current();
+          case 'assign': b = slot(a.slot); if (a.cc != null) { b.fs = 0; b.fsCc = a.cc || null; } else { b.fs = a.on ? a.fs : 0; if (a.on) b.fsCc = null; } return current();
           case 'list': return PF.demoNames.map(function (n, i) { return { slot: i, name: n }; });
           case 'settings': return clone(globals);
           case 'setting': globals[a.id] = a.value; if (a.id === 16) st.p.settings[16] = a.value; return a.value;
