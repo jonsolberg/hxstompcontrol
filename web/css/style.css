@@ -970,3 +970,9 @@ nav.tabs button, .pr .more, .pr .star, .bcat, .blist .pick, .popmenu button, .ti
 .sheet > .bhead { margin: 0 0 12px; align-items: center; }
 .sheet > .bhead + * > :first-child { border-top: 0; }
 .browser > .bhead { margin-bottom: 4px; }
+.helpcard dl { margin: 0; display: grid; grid-template-columns: 74px 1fr; gap: 8px 12px; }
+.helpcard dt { font: 600 15px/1.35 var(--cond); text-transform: uppercase; letter-spacing: .06em; }
+.helpcard dd { margin: 0; line-height: 1.35; }
+.helpcard ul { margin: 0; padding-left: 18px; line-height: 1.4; }
+.helpcard li { margin: 4px 0; }
+details.helpcard > summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; }

@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.6.4';
+  var VERSION = '0.6.5';
   var PF = window.HXPlatform, HLX = window.HLX, CC = window.HXMidiMap.CC;
 
   // ------------------------------------------------------------------ settings (kept in the browser)
@@ -2771,31 +2771,35 @@
     var rows = window.HXMidiMap.TABLE.map(function (r) { return h('tr', null, h('td', null, String(r[0])), h('td', null, r[1]), h('td', null, r[2])); });
     return h('div', { class: 'page' },
       h('div', { class: 'warn' }, h('b', null, 'Experimental and under development. '), 'Independent hobby project, not affiliated with Line 6 or Yamaha Guitar Group.'),
-      h('div', { class: 'card' }, h('h2', null, 'What it does'),
-        h('p', null, h('b', null, 'Direct'), ' — play the HX Stomp from the screen: footswitches, the three parameter knobs, presets, snapshots, tuner, tap tempo, all bypass, EXP 1/2, the looper and MIDI clock.'),
-        h('p', null, h('b', null, 'Presets'), ' — all presets with their names; tap one to switch to it.'),
-        h('p', null, h('b', null, 'Editor'), ' — in the Android app, edit the preset on the pedal live. Anywhere, open preset (.hlx) and setlist (.hls) files exported from HX Edit and change names, tempo, block settings, blocks on/off and snapshots. Save, then import with HX Edit.'),
-        h('p', null, h('b', null, 'MIDI'), ' — see everything that goes to and from the pedal, and send your own messages.'),
-        h('p', null, h('b', null, 'System'), ' — the pedal settings Direct mode needs, with a live check, and the app\'s own settings.')),
-      h('div', { class: 'card' }, h('h2', null, 'Which browser'),
-        h('table', { class: 'grid' },
-          h('tr', null, h('th', null, ''), h('th', null, 'Direct, Presets, MIDI'), h('th', null, 'Editor')),
-          h('tr', null, h('td', null, 'Firefox, Chrome, Edge, Opera on a computer'), h('td', null, '✅ over https (asks for MIDI permission the first time)'), h('td', null, '✅')),
-          h('tr', null, h('td', null, 'Android app'), h('td', null, '✅ plus reading preset names from the pedal'), h('td', null, '✅ plus live editing on the pedal')),
-          h('tr', null, h('td', null, 'Safari, iPhone/iPad'), h('td', null, '❌ no Web MIDI'), h('td', null, '✅')))),
-      h('div', { class: 'card' }, h('h2', null, 'How Direct mode talks to the pedal'),
-        h('p', null, 'Only with the MIDI messages in the HX Stomp Owner\'s Manual: Program Change 0–125 picks a preset, and these control changes do the rest. Every message goes out on the MIDI channel set under System.'),
-        h('table', { class: 'grid' }, h('tr', null, h('th', null, 'CC'), h('th', null, 'Values'), h('th', null, 'What it does')), rows),
-        h('p', { class: 'muted small', style: 'margin:8px 0 0' }, 'Footswitches send 127 when you press and 0 when you let go, like a real switch. On screen they latch (tap on, tap off) or, under System, act momentary. With a setlist file opened, the screen shows each preset\'s snapshot names, footswitch labels and which switches are on.')),
-      h('div', { class: 'card' }, h('h2', null, 'Live editing'),
-        h('p', null, 'In the Android app, Editor › On the pedal changes the current preset on the pedal itself, like HX Edit: blocks on and off, every parameter, models, adding, moving and removing blocks, snapshots, footswitches, saving and renaming. It uses the pedal\'s private USB protocol as documented by the fretwire project, and is an early test version.'),
-        h('p', null, 'The pedal sends models and values as numbers, so the names come from your own HX Edit: zip its res folder, copy the zip to the phone and import it once on that page. Close HX Edit before connecting, and if the pedal ever stops responding, unplug its power supply for a moment.')),
+      h('div', { class: 'card helpcard' }, h('h2', null, 'Pages'),
+        h('dl', null,
+          h('dt', null, 'Direct'), h('dd', null, 'Play the pedal from the screen: footswitches, knobs, presets, snapshots, tuner, tempo, looper and EXP pedals.'),
+          h('dt', null, 'Presets'), h('dd', null, 'Tap a preset to switch to it. ⋯ or hold and drag to rename, copy, move, swap or delete.'),
+          h('dt', null, 'Editor'), h('dd', null, 'Edit the preset on the pedal, live. Or open .hlx/.hls files from HX Edit under Files.'),
+          h('dt', null, 'MIDI'), h('dd', null, 'Watch what goes to and from the pedal, and send your own messages.'),
+          h('dt', null, 'System'), h('dd', null, 'Pedal setup check, the pedal\'s Global Settings and EQ, IRs, model names and the app\'s settings.'))),
+      h('div', { class: 'card helpcard' }, h('h2', null, 'In the editor'),
+        h('ul', null,
+          h('li', null, 'Tap a block to edit it, double-tap to turn it on or off.'),
+          h('li', null, 'Hold a block and drag it: onto another block to swap them, between blocks or onto path B to move it there.'),
+          h('li', null, 'Tap ⑂ or ⑃ for the split and the mixer.'),
+          h('li', null, h('b', null, 'Controllers'), ' puts a setting on EXP 1/2, a footswitch, snapshots or MIDI.'),
+          h('li', null, '⋮ has tempo, footswitch labels and colours, saving a block as a favourite, and saving the preset.'),
+          h('li', null, 'Model names come from your own HX Edit: run ', h('a', { href: 'https://github.com/jonsolberg/hxstompcontrol/releases/latest/download/Prepare-HX-model-names.cmd', target: '_blank' }, 'Prepare-HX-model-names.cmd'), ' on the PC and import the zip under System.'))),
+      h('div', { class: 'card helpcard' }, h('h2', null, 'If something goes wrong'),
+        h('ul', null,
+          h('li', null, 'Close HX Edit while the app is connected: only one of them can talk to the pedal.'),
+          h('li', null, 'If Direct does nothing, check the setup under System (USB MIDI on, the right MIDI channel).'),
+          h('li', null, 'If the pedal stops responding, unplug its power for a moment and connect again.'))),
+      h('details', { class: 'card helpcard' }, h('summary', null, h('b', null, 'MIDI messages Direct mode sends')),
+        h('p', { class: 'muted small' }, 'Program Change 0–125 picks a preset; these CCs do the rest, on the channel set under System.'),
+        h('table', { class: 'grid' }, h('tr', null, h('th', null, 'CC'), h('th', null, 'Values'), h('th', null, 'What it does')), rows)),
       h('div', { class: 'card' }, h('h2', null, 'About'),
         h('p', null, 'HX Stomp Control ' + VERSION + ' · © 2026 Jon Solberg. Free software under the GNU GPL v3 or later. Not affiliated with Line 6.'),
         h('p', null, h('a', { href: 'https://github.com/jonsolberg/hxstompcontrol', target: '_blank', rel: 'noopener' }, 'Source and help on GitHub'), ' · ',
           h('a', { href: 'https://jonsolberg.se:8080/', target: '_blank', rel: 'noopener' }, 'jonsolberg.se'), ' · ',
           h('a', { href: 'https://ko-fi.com/jonsolberg', target: '_blank', rel: 'noopener' }, '❤️ Support me on Ko-fi')),
-        h('p', { class: 'muted small' }, 'Line 6, HX Stomp, HX Edit and Helix are trademarks of Yamaha Guitar Group, Inc. HX Stomp Control ' + VERSION + '.')));
+        h('p', { class: 'muted small' }, 'Line 6, HX Stomp, HX Edit and Helix are trademarks of Yamaha Guitar Group, Inc.')));
   }
 
   // ------------------------------------------------------------------ start
