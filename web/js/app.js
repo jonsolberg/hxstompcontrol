@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.6.14';
+  var VERSION = '0.6.15';
   var PF = window.HXPlatform, HLX = window.HLX, CC = window.HXMidiMap.CC;
 
   // ------------------------------------------------------------------ settings (kept in the browser)
@@ -2050,7 +2050,8 @@
           h('span', { class: 'cat' }, (nm.catName || 'Block') + (nm.variant ? ' · ' + nm.variant : '') + ' · path ' + (x.row ? 'B' : 'A')),
           h('span', { class: 'mn' }, nm.name, x.kind === 6 ? ' ▾' : '')),
         lvFsButton(x)),
-      knobs);
+      knobs,
+      nm.cat === 16 ? irCard() : null);
   }
 
   /** A value typed the way the pedal shows it, back to what the pedal stores. */
@@ -2348,11 +2349,12 @@
     if (Array.isArray(r)) { L.irs = r; render(); }
   }
   function irCard() {
-    var card = h('div', { class: 'card' }, h('div', { class: 'row nowrap' }, h('h2', { class: 'grow', style: 'margin:0' }, 'Impulse responses'),
+    // shown under a selected IR block in the editor
+    var card = h('div', { class: 'irsec' }, h('div', { class: 'row nowrap' }, h('h3', { class: 'grow', style: 'margin:0' }, 'IRs on the pedal'),
       L.irs ? h('button', { class: 'small', onclick: loadIrs }, 'Read again') : null));
     if (!L.irs) {
-      add(card, h('p', { class: 'muted' }, 'The user IRs stored on the pedal (128 places).'));
-      add(card, h('div', { class: 'row' }, h('button', { onclick: loadIrs }, 'Show the IRs on the pedal'), h('button', { onclick: irUpload }, 'Upload a WAV…')));
+      
+      add(card, h('div', { class: 'row' }, h('button', { onclick: loadIrs }, 'Show the list'), h('button', { onclick: irUpload }, 'Upload a WAV…')));
       return card;
     }
     if (!L.irs.length) add(card, h('p', { class: 'muted' }, 'No IRs on the pedal.'));
@@ -2718,7 +2720,7 @@
   // ---------------------------------------------------------------- System
   function pageSystem() {
     var page = h('div', { class: 'page' });
-    if (liveAvailable()) { add(page, pedalSettingsCard()); add(page, irCard()); }
+    if (liveAvailable()) add(page, pedalSettingsCard());
 
     function sel(key, opts, after) {
       return dropdown({ value: CFG[key], options: opts, onchange: function (v) { CFG[key] = isNaN(+v) || key === 'port' ? v : +v; saveSettings(); if (after) after(); renderStatus(); } });
@@ -2765,12 +2767,13 @@
           h('dt', null, 'Presets'), h('dd', null, 'Tap a preset to switch to it. ⋯ or hold and drag to rename, copy, move, swap or delete.'),
           h('dt', null, 'Editor'), h('dd', null, 'Edit the preset on the pedal, live. Or open .hlx/.hls files from HX Edit under Files.'),
           h('dt', null, 'MIDI'), h('dd', null, 'Watch what goes to and from the pedal, and send your own messages.'),
-          h('dt', null, 'System'), h('dd', null, 'The pedal\'s Global Settings and EQ, IRs and the app\'s settings. Tap the connection button at the top for the pedal setup.'))),
+          h('dt', null, 'System'), h('dd', null, 'The pedal\'s Global Settings and EQ, and the app\'s settings. Tap the connection button at the top for the pedal setup.'))),
       h('div', { class: 'card helpcard' }, h('h2', null, 'In the editor'),
         h('ul', null,
           h('li', null, 'Tap a block to edit it, double-tap to turn it on or off.'),
           h('li', null, 'Hold a block and drag it: onto another block to swap them, between blocks or onto path B to move it there.'),
           h('li', null, 'Tap ⑂ or ⑃ for the split and the mixer.'),
+          h('li', null, 'Select an IR block to see, upload, rename or delete the IRs on the pedal.'),
           h('li', null, h('b', null, 'Controllers'), ' puts a setting on EXP 1/2, a footswitch, snapshots or MIDI.'),
           h('li', null, '⋮ has tempo, footswitch labels and colours, saving a block as a favourite, and saving the preset.'),
           h('li', null, 'Model names come from your own HX Edit. ', h('a', { href: '#', onclick: function (e) { e.preventDefault(); modelNamesGuide(); } }, 'How to import them'), '.'))),

@@ -339,7 +339,7 @@
     ['DemoCab212Mono', '2x12 Cab', 2, ['LowCut', 'HighCut']], ['DemoCab412Mono', '4x12 Cab', 2, ['LowCut', 'HighCut']],
     ['DemoWahMono', 'Wah', 11, ['Position', 'Mix']], ['DemoEqMono', 'Graphic EQ', 14, ['Low', 'Mid', 'High']],
     ['DemoOctaveMono', 'Octaver', 7, ['Octave', 'Mix']], ['DemoVolumeMono', 'Volume', 17, ['Position']],
-    ['DemoLooperMono', 'Looper', 15, ['Playback', 'Overdub']]
+    ['DemoLooperMono', 'Looper', 15, ['Playback', 'Overdub']], ['DemoIrMono', 'Impulse Response', 16, ['LowCut', 'HighCut', 'Mix']]
   ];
   var DEMO_CATALOG = (function () {
     var c = { v: 1, syms: [], names: {}, meta: {}, cab: { DemoAmpClean: 'DemoCab212Mono', DemoAmpCrunch: 'DemoCab412Mono' }, ctl: { demo_wave: { l: ['Sine', 'Square', 'Triangle'] } } };
