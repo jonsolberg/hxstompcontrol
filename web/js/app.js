@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.6.2';
+  var VERSION = '0.6.3';
   var PF = window.HXPlatform, HLX = window.HLX, CC = window.HXMidiMap.CC;
 
   // ------------------------------------------------------------------ settings (kept in the browser)
@@ -1028,8 +1028,9 @@
       ghost = over = null; st = null;
     }
     function place(x, y) {
-      ghost.style.left = (st.ox != null ? (el.classList.contains('pr') ? st.lx : x - st.ox) : x - ghost.offsetWidth / 2) + 'px';
-      ghost.style.top = (st.oy != null ? y - st.oy : y - ghost.offsetHeight / 2) + 'px';
+      var lift = el.classList.contains('tile');   // a block rides above the finger, so the drop marker stays visible
+      ghost.style.left = (lift ? x - ghost.offsetWidth / 2 : st.ox != null ? (el.classList.contains('pr') ? st.lx : x - st.ox) : x - ghost.offsetWidth / 2) + 'px';
+      ghost.style.top = (lift ? y - ghost.offsetHeight - 18 : st.oy != null ? y - st.oy : y - ghost.offsetHeight / 2) + 'px';
       var sc = el.closest('.chaintiles');
       if (sc) { var r = sc.getBoundingClientRect(); if (x < r.left + 36) sc.scrollLeft -= 12; else if (x > r.right - 36) sc.scrollLeft += 12; }
       var m = $('main');
@@ -1798,7 +1799,7 @@
 
   function lvNodeInspector(x) {
     var title = { 0: 'Input', 1: 'Output', 2: 'Split', 3: 'Merge (mixer)' }[x.kind];
-    var card = h('div', { class: 'card insp', id: 'blockCard', style: '--bc:#8b8f98' });
+    var card = h('div', { class: 'card insp hxinsp', id: 'blockCard', style: '--bc:#8b8f98' });
     add(card, h('div', { class: 'row nowrap ihead' },
       h('div', { class: 'model grow' }, h('span', { class: 'cat' }, x.kind <= 1 ? 'Path A' : 'Paths A and B'), h('span', { class: 'mn' }, title)),
       null));
@@ -1880,7 +1881,7 @@
       x.fs ? h('span', { class: 'tfs' }, x.fs) : null);
     return dragChip(el, function (t) {
       if (t.swap != null) lvDrop(x.slot, t.swap);
-      else if (t.move != null) { L.undo = []; if (L.sel === x.slot) L.sel = t.move; lv('move', { src: x.slot, dst: t.move }, { busy: true }); }
+      else if (t.part) lvInsert(x, t.part, t.k);
     }, null, function (px, py, ghost) { return lvLocate(el, x, px, py, ghost); });
   }
 
@@ -1917,9 +1918,8 @@
     if (P.seg(src) === part) free.push(src);
     var k = 0; blocks.forEach(function (b) { var r = tiles[b.slot]; if (r && x > r.left + r.width / 2) k++; });
     var lo = k > 0 ? blocks[k - 1].index : -1, hi = k < blocks.length ? blocks[k].index : 99;
-    var fits = free.filter(function (f) { return f.index > lo && f.index < hi; });
-    var pick = fits[0] || (k >= blocks.length ? free.filter(function (f) { return f.index > lo; })[0] : null) || free[0];
-    if (!pick || pick.slot === src.slot) { mk.style.display = 'none'; return null; }
+    var plan = lvPlanInsert(src, part, k);
+    if (!plan || !plan.length) { mk.style.display = 'none'; return null; }
     // the marker: a bar where the block would go (a box for a new path B)
     var mxPos;
     if (k > 0 && tiles[blocks[k - 1].slot]) mxPos = tiles[blocks[k - 1].slot].right + 3;
@@ -1932,7 +1932,75 @@
     mk.style.top = (my - g.top) + 'px';
     mk.style.height = th + 'px';
     mk.style.width = row && !blocks.length ? tw + 'px' : '';
-    return { el: null, move: pick.slot };
+    return { el: null, part: part, k: k };
+  }
+
+  /**
+   * The moves that put [src] at place [k] (among the other blocks) of [part], like HX Edit: the
+   * blocks after it step one place along to make room (or the ones before step back when the path
+   * is full at that end). Returns [[fromSlot, toSlot], …], [] when it is already there, or null
+   * when there is no room.
+   */
+  function lvPlanInsert(src, part, k) {
+    var P = lvParts(), row = part === 'b' ? 1 : 0;
+    var all = lvSlots().filter(function (q) { return q.row === row && (q.kind === 6 || q.kind === 7 || q.kind === 8); });
+    var pos = all.filter(function (q) { return P.seg(q) === part; });
+    if (!pos.length) return null;
+    var at = {}; pos.forEach(function (q) { at[q.index] = q.slot; });
+    var min = pos[0].index, max = pos[pos.length - 1].index;
+    var others = pos.filter(function (q) { return lvIsBlock(q) && q.slot !== src.slot; });
+    k = Math.max(0, Math.min(k, others.length));
+    if (others.length + 1 > pos.length) return null;
+    var want = {}; // block slot -> new index
+    var lo = k > 0 ? others[k - 1].index : min - 1;
+    var mine = lo + 1, ok = mine <= max, prev = mine;
+    for (var i = k; ok && i < others.length; i++) { var ni = Math.max(others[i].index, prev + 1); if (ni > max) ok = false; want[others[i].slot] = ni; prev = ni; }
+    if (!ok) { // pack towards the start instead
+      want = {};
+      var hi = k < others.length ? others[k].index : max + 1;
+      mine = hi - 1; var next = mine; ok = mine >= min;
+      for (var j = k - 1; ok && j >= 0; j--) { var nj = Math.min(others[j].index, next - 1); if (nj < min) ok = false; want[others[j].slot] = nj; next = nj; }
+      if (!ok) return null;
+    }
+    var moves = [], occupied = {};
+    all.forEach(function (q) { if (lvIsBlock(q)) occupied[q.index] = q.slot; });
+    var targets = {}; Object.keys(want).forEach(function (b) { targets[want[b]] = true; }); targets[mine] = true;
+    var srcHere = src.row === row && occupied[src.index] === src.slot;
+    if (srcHere && src.index === mine && Object.keys(want).every(function (b) { return want[b] === lvSlot(+b).index; })) return [];
+    // the dragged block steps aside first when it sits where the others are going
+    var srcFrom = src.slot;
+    if (srcHere && targets[src.index] && src.index !== mine) {
+      var tmp = all.filter(function (q) { return !occupied[q.index] && !targets[q.index]; })[0];
+      if (!tmp) return null;
+      moves.push([src.slot, tmp.slot]); delete occupied[src.index]; occupied[tmp.index] = src.slot; srcFrom = tmp.slot;
+    }
+    // then the others make room: the furthest first, so every step lands on an empty place
+    var shift = others.filter(function (b) { return want[b.slot] != null && want[b.slot] !== b.index; });
+    shift.sort(function (a, b) { return want[a.slot] > a.index ? b.index - a.index : a.index - b.index; });
+    for (var m = 0; m < shift.length; m++) {
+      var b = shift[m], to = want[b.slot];
+      if (occupied[to] && occupied[to] !== src.slot) return null;
+      if (occupied[to] === src.slot) return null;
+      moves.push([at[b.index], at[to]]); delete occupied[b.index]; occupied[to] = b.slot;
+    }
+    if (!(srcHere && src.index === mine && srcFrom === src.slot)) {
+      if (occupied[mine]) return null;
+      moves.push([srcFrom, at[mine]]);
+    }
+    return moves;
+  }
+
+  async function lvInsert(x, part, k) {
+    var plan = lvPlanInsert(x, part, k);
+    if (!plan) { toast('There is no room there', 'err'); return; }
+    if (!plan.length) return;
+    L.undo = [];
+    var dest = plan[plan.length - 1][1];
+    for (var i = 0; i < plan.length; i++) {
+      var r = await lv('move', { src: plan[i][0], dst: plan[i][1] }, { busy: true });
+      if (r == null) return;
+    }
+    L.sel = dest; render();
   }
 
   async function lvDrop(src, dst) {
@@ -2462,7 +2530,7 @@
   }
   /** A file block's settings as knobs; ranges and names from the imported HX Edit data when there is some. */
   function paramGrid(b, ctl) {
-    var grid = h('div', { class: 'knobs' });
+    var grid = h('div', { class: 'knobs krow' });
     var cat = window.HXLive && HXLive.Catalog.data, meta = cat && (cat.meta[b['@model']] || cat.meta[String(b['@model']).replace(/(Mono|Stereo)$/, '')]) || {};
     HLX.params(b).forEach(function (k) {
       var v = b[k], c = ctl[k], m = meta[k], name = m ? m[0] : k.replace(/([a-z])([A-Z])/g, '$1 $2'), cell;

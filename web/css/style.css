@@ -962,3 +962,7 @@ nav.tabs button, .pr .more, .pr .star, .bcat, .blist .pick, .popmenu button, .ti
 .hxinsp .ihead > button, .hxinsp .factions button { box-sizing: border-box; }
 .hxinsp .factions button:not(.ia-wide), .hxinsp .ihead > .fpwr, .hxinsp .ihead > .ia-fs { flex: 0 0 var(--bh); width: var(--bh); min-width: var(--bh); padding: 0; }
 .hxinsp .model { padding-left: 2px; padding-right: 0; }
+/* knobs wrap onto new rows everywhere (block, input/split/merge, pedal settings) */
+.knobs.krow, .krow { display: grid !important; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); overflow: visible; gap: 10px 0; flex-wrap: wrap; }
+.krow > * { max-width: none; min-width: 0; }
+.krow > .wide { grid-column: span 2; }
