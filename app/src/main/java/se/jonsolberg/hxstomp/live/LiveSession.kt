@@ -378,13 +378,102 @@ class LiveSession(
         return dir
     }
 
+    /** Saves the block in [slot] as a new favourite (the first free index) and returns the new list. */
+    fun saveFavorite(slot: Int, name: String): List<Map<String, Any?>> {
+        val used = favorites().mapNotNull { (it["index"] as? Long)?.toInt() }.toSet()
+        val index = (0 until 1024).first { it !in used }
+        sendEdit(Edits.favoriteSave(bumpTxn(), slot, index, name), "the favourite")
+        settleFlash()
+        return favorites()
+    }
+
+    /**
+     * Uploads an IR (op 9) into [slot] and checks what the pedal stored: the directory's MD5 of the
+     * slot has to equal ours. This writes the pedal's flash, like saving a preset.
+     */
+    fun irUpload(slot: Int, name: String, blob: ByteArray): List<Map<String, Any?>> {
+        require(slot in 0..127) { "IR slot $slot" }
+        val md5 = java.security.MessageDigest.getInstance("MD5").digest(blob).joinToString("") { "%02x".format(it) }
+        val dir = irSession {
+            val t = bumpTxn()
+            sendChunked(tlv(Wire.OP_SESSION_OPEN, Edits.irUpload(t, slot, name, blob)), t, "the IR upload",
+                "The IR place may be half-written; upload it again once the pedal answers. No other IR is touched.")
+            val d = Parse.irDirectory(browse(Edits.irList(bumpTxn()), "the IR list", Wire.CMD_OPEN))
+            val got = d.firstOrNull { (it["slot"] as? Long)?.toInt() == slot }
+            if (got == null) throw LiveException("The pedal doesn't list the IR after the upload")
+            val gotMd5 = got["md5"] as? String
+            if (gotMd5 != null && gotMd5 != md5) throw LiveException("The IR didn't arrive intact (checksum differs). Upload it again.")
+            d
+        }
+        settleFlash()
+        return dir
+    }
+
+    /**
+     * A transfer too big for one frame (here the IR upload), paced like HX Edit: 512 bytes per credit,
+     * each unit sent as 496 + 16, waiting for the pedal's credit on the edit channel before the next.
+     * Stops at the first sign of the pedal falling behind instead of pushing more at it (fretwire's
+     * send_chunked_tlv, which is verified on the HX Stomp).
+     */
+    private fun sendChunked(tlv: ByteArray, txn: Int, what: String, recovery: String): Boolean {
+        val ch = Wire.EDIT
+        drain()
+        val arg = curArg(ch)
+        val total = tlv.size
+        val chunks = (total + 511) / 512
+        val started = now()
+        val aside = ArrayList<Frame>()
+        var off = 0
+        var n = 0
+        while (off < total) {
+            val unitEnd = minOf(off + 512, total)
+            var p = off
+            while (p < unitEnd) {
+                val e = minOf(p + 496, unitEnd)
+                send(Frame(ch.host, ch.device, nextSeq(ch), Wire.CMD_OPEN, arg, tlv.copyOfRange(p, e)))
+                p = e
+            }
+            off = unitEnd
+            val waited = now()
+            val deadline = waited + 250
+            var real = 0
+            while (real == 0) {
+                val left = (deadline - now()).toInt()
+                if (left <= 0) break
+                val batch = drainCollect(left, 1)
+                if (batch.isEmpty()) break
+                for (f in batch) if (f.src == ch.device && f.cmd == Wire.CMD_CHUNK) real++ else aside.add(f)
+            }
+            val creditMs = now() - waited
+            for (f in drainCollect(2, 8)) if (f.src == ch.device && f.cmd == Wire.CMD_CHUNK) real++ else aside.add(f)
+            val last = n + 1 >= chunks
+            if (!last && real > 0 && creditMs > 22) {
+                log("!! $what: slow credit ${creditMs}ms at chunk ${n + 1}/$chunks")
+                throw LiveException("The pedal started falling behind during $what, so it was stopped. $recovery If the pedal doesn't answer, unplug its power for a moment.")
+            }
+            if (!last && real == 0) {
+                lost = true
+                throw LiveException("The pedal stopped taking data during $what. Unplug its power for a moment, then connect again. $recovery")
+            }
+            if (now() - started > 30_000) throw LiveException("$what took too long. $recovery")
+            n++
+        }
+        send(Frame(ch.host, ch.device, nextSeq(ch), Wire.CMD_CHUNK, arg))
+        val acks = drainCollect(80, 32)
+        val acked = (acks + aside).any { Wire.replyTxn(it.body) == txn }
+        pending.addAll(aside.filter { it.src == Wire.STATUS.device } + acks.filter { it.src == Wire.STATUS.device })
+        log("$what: $total bytes in $chunks chunks, acked=$acked")
+        return acked
+    }
+
     fun favorites(): List<Map<String, Any?>> = browsing {
         Parse.favorites(browse(Edits.favoritesList(bumpTxn()), "the favourites", Wire.CMD_STREAM))
     }
 
     /** Adds favourite [index] at [slot]: the model (and cab), then its stored values one by one. */
     fun addFavorite(slot: Int, index: Int) {
-        val rec = browsing { browse(Edits.favoriteRead(bumpTxn(), index), "the favourite", Wire.CMD_STREAM) }
+        val reply = browsing { browse(Edits.favoriteRead(bumpTxn(), index), "the favourite", Wire.CMD_STREAM) }
+        val rec = Mp.get(reply, 64) ?: reply   // op 113 answers with the record under 64
         val body = Mp.get(rec, 20) ?: throw LiveException("The favourite didn't read")
         val ref = Mp.get(body, 24)
         val model = Mp.long(Mp.get(ref, 25))?.toInt() ?: throw LiveException("The favourite has no model")

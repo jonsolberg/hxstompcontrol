@@ -40,7 +40,7 @@ object Parse {
         val slot = Mp.long(Mp.get(e, 112)) ?: return@mapNotNull null
         val mul = Mp.long(Mp.get(e, 114)) ?: 1L
         if (mul == 0L) return@mapNotNull null
-        mapOf("slot" to slot, "name" to (Mp.text(Mp.get(e, 109)) ?: ""))
+        mapOf("slot" to slot, "name" to (Mp.text(Mp.get(e, 109)) ?: ""), "md5" to Mp.text(Mp.get(e, 104))?.lowercase())
     } ?: emptyList()
 
     /** The favourites list: {118 index, 64 model, 105 cab (65535 none), 109 name}. */

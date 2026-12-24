@@ -50,6 +50,10 @@ object Edits {
     const val OP_SESSION_BEGIN = 255L
     const val OP_FAV_LIST = 112L
     const val OP_FAV_READ = 113L
+    const val OP_FAV_SAVE = 119L
+    const val OP_IR_UPLOAD = 9L
+    /** Samples in an uploaded IR: the device stores 256 << n; HX Edit sends 2048 (declared 1 × 256 × 2^3). */
+    const val IR_SAMPLES = 2048
 
     private fun body(txn: Int, op: Long, target: Any?): ByteArray =
         Mp.encode(MpMap(102L to txn.toLong(), 100L to op, 101L to target))
@@ -161,6 +165,37 @@ object Edits {
         val field = String(raw.copyOf(32), Charsets.ISO_8859_1)
         return body(txn, OP_IR_RENAME, m(112L to slot.toLong(), 109L to Mp.Str16(field)))
     }
+    /** The u32 word sum the device checks an IR against (little-endian, wrapping). */
+    fun irChecksum(blob: ByteArray): Long {
+        var sum = 0L
+        var i = 0
+        while (i + 3 < blob.size) {
+            val w = (blob[i].toLong() and 0xFF) or ((blob[i + 1].toLong() and 0xFF) shl 8) or
+                ((blob[i + 2].toLong() and 0xFF) shl 16) or ((blob[i + 3].toLong() and 0xFF) shl 24)
+            sum = (sum + w) and 0xFFFF_FFFFL
+            i += 4
+        }
+        return sum
+    }
+
+    /**
+     * Op 9: one IR (2048 little-endian f32 samples) into [slot]. The declared length is fixed to
+     * what is sent — data longer than the declaration wedges the pedal — so any other size is refused.
+     */
+    fun irUpload(txn: Int, slot: Int, name: String, blob: ByteArray): ByteArray {
+        require(blob.size == IR_SAMPLES * 4) { "An IR must be $IR_SAMPLES samples" }
+        val raw = name.toByteArray(Charsets.UTF_8).let { if (it.size > 31) it.copyOf(31) else it }
+        return body(txn, OP_IR_UPLOAD, m(
+            112L to slot.toLong(), 113L to irChecksum(blob),
+            109L to Mp.Str16(String(raw.copyOf(32), Charsets.ISO_8859_1)),
+            114L to 1L, 115L to 3L, 123L to false, 124L to false, 125L to 0L,
+            110L to Mp.Str16(String(blob, Charsets.ISO_8859_1))))
+    }
+
+    /** Op 119: save the block in [slot] as favourite [index] (HX Edit's "Save as favorite"). */
+    fun favoriteSave(txn: Int, slot: Int, index: Int, name: String) =
+        body(txn, OP_FAV_SAVE, m(98L to slot.toLong(), 118L to index.toLong(), 31L to true, 109L to z(name)))
+
     fun favoritesList(txn: Int) = body(txn, OP_FAV_LIST, null)
     fun favoriteRead(txn: Int, index: Int) = body(txn, OP_FAV_READ, m(118L to index.toLong()))
 

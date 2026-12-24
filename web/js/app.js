@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.6.0';
+  var VERSION = '0.6.1';
   var PF = window.HXPlatform, HLX = window.HLX, CC = window.HXMidiMap.CC;
 
   // ------------------------------------------------------------------ settings (kept in the browser)
@@ -1345,6 +1345,7 @@
           lv('presetSetting', { id: 16, value: ['f', bpm] }, { busy: true });
         }],
         ['Footswitches…', lvSwitchSheet],
+        (function () { var b = L.sel != null ? lvSlot(L.sel) : null; return b && lvIsBlock(b) && b.kind === 6 ? ['Save ' + LV.Catalog.model(b.model).name + ' as a favourite…', function () { lvSaveFavorite(b); }] : null; })(),
         ['Rename this snapshot…', function () {
           var i = L.p.snapshot || 0;
           ask('Name for snapshot ' + (i + 1), { input: names[i] || '', max: 16, ok: 'Rename' }).then(function (v) { if (v != null) lv('renameSnapshot', { index: i, name: v.slice(0, 16) }, { render: true }); });
@@ -2034,6 +2035,12 @@
     L.picker = { mode: mode, slot: slot, cat: cur || 3, q: '', stereo: false, current: x && lvIsBlock(x) ? x.model : null };
     render();
   }
+  async function lvSaveFavorite(b) {
+    var name = await ask('Name for the favourite', { input: LV.Catalog.model(b.model).name, max: 31, ok: 'Save' });
+    if (name == null) return;
+    var f = await lv('saveFavorite', { slot: b.slot, name: name.slice(0, 31) }, { busy: true, dirty: false });
+    if (Array.isArray(f)) { L.favs = f; toast('Saved as a favourite'); }
+  }
   async function loadFavs() {
     var f = await lv('favorites', {}, { dirty: false });
     L.favs = Array.isArray(f) ? f : [];
@@ -2208,6 +2215,65 @@
   }
 
   // ---------------------------------------------------------------- the pedal's user IRs (live)
+  /**
+   * A WAV file as the pedal stores an IR: the first channel, at 48 kHz, 2048 little-endian f32
+   * samples (cut or padded with silence). Reads 16/24/32-bit PCM and 32-bit float.
+   */
+  function wavToIr(buf) {
+    var v = new DataView(buf), u = new Uint8Array(buf);
+    function tag(o) { return String.fromCharCode(u[o], u[o + 1], u[o + 2], u[o + 3]); }
+    if (buf.byteLength < 44 || tag(0) !== 'RIFF' || tag(8) !== 'WAVE') throw new Error('That isn\'t a WAV file.');
+    var fmt = null, data = null, o = 12;
+    while (o + 8 <= buf.byteLength) {
+      var id = tag(o), len = v.getUint32(o + 4, true), b = o + 8;
+      if (id === 'fmt ') {
+        fmt = { format: v.getUint16(b, true), ch: v.getUint16(b + 2, true), rate: v.getUint32(b + 4, true), bits: v.getUint16(b + 14, true) };
+        if (fmt.format === 0xFFFE && len >= 26) fmt.format = v.getUint16(b + 24, true);
+      } else if (id === 'data') data = [b, Math.min(len, buf.byteLength - b)];
+      o = b + len + (len & 1);
+    }
+    if (!fmt || !data) throw new Error('The WAV file has no audio.');
+    var bps = fmt.bits / 8, frame = bps * Math.max(1, fmt.ch), n = Math.floor(data[1] / frame), x = new Float32Array(n);
+    for (var i = 0; i < n; i++) {
+      var p = data[0] + i * frame;
+      if (fmt.format === 3 && fmt.bits === 32) x[i] = v.getFloat32(p, true);
+      else if (fmt.format === 1 && fmt.bits === 16) x[i] = v.getInt16(p, true) / 32768;
+      else if (fmt.format === 1 && fmt.bits === 24) x[i] = ((u[p] | (u[p + 1] << 8) | (u[p + 2] << 16)) << 8 >> 8) / 8388608;
+      else if (fmt.format === 1 && fmt.bits === 32) x[i] = v.getInt32(p, true) / 2147483648;
+      else throw new Error('This WAV format (' + fmt.bits + '-bit, format ' + fmt.format + ') isn\'t supported. Use 16/24-bit PCM or 32-bit float.');
+    }
+    if (!n) throw new Error('The WAV file is empty.');
+    var out = new Float32Array(2048), step = fmt.rate / 48000;
+    for (var k = 0; k < 2048; k++) {
+      var t = k * step, j = Math.floor(t), f = t - j;
+      out[k] = j + 1 < n ? x[j] * (1 - f) + x[j + 1] * f : j < n ? x[j] : 0;
+    }
+    var bytes = new Uint8Array(out.buffer), bin = '';
+    for (var q = 0; q < bytes.length; q += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(q, q + 0x8000));
+    return { base64: btoa(bin), rate: fmt.rate, long: n / fmt.rate > 2048 / 48000 };
+  }
+  async function irUpload() {
+    if (!await ensureLive()) return;
+    if (!L.irs) await loadIrs();
+    var used = {}; (L.irs || []).forEach(function (r) { used[r.slot] = r; });
+    var input = h('input', { type: 'file', accept: '.wav,audio/wav,audio/x-wav', style: 'display:none', onchange: async function () {
+      var file = this.files && this.files[0]; input.remove(); if (!file) return;
+      var ir;
+      try { ir = wavToIr(await file.arrayBuffer()); } catch (e) { errToast(e); return; }
+      var free = 0; while (used[free] && free < 128) free++;
+      var where = await ask('Upload "' + file.name + '" to which IR place (1–128)?' + (free < 128 ? ' The first free one is ' + (free + 1) + '.' : ''), { input: String(Math.min(free, 127) + 1), max: 3, ok: 'Next' });
+      if (where == null) return;
+      var slot = parseInt(where, 10) - 1;
+      if (!(slot >= 0 && slot < 128)) { toast('Pick a place from 1 to 128', 'err'); return; }
+      if (used[slot] && !await ask('Place ' + (slot + 1) + ' holds "' + used[slot].name + '". Replace it? Presets that use it will use the new IR.', { ok: 'Replace', danger: true })) return;
+      var name = await ask('Name on the pedal', { input: file.name.replace(/\.wav$/i, '').slice(0, 31), max: 31, ok: 'Upload' });
+      if (name == null) return;
+      if (ir.rate !== 48000) toast('Converted from ' + ir.rate + ' Hz to 48 kHz');
+      var d = await lv('irUpload', { slot: slot, name: name.slice(0, 31), data: ir.base64 }, { busy: true, dirty: false });
+      if (Array.isArray(d)) { L.irs = d; render(); toast('Uploaded IR ' + (slot + 1) + (ir.long ? ' (cut to the first 2048 samples, like HX Edit)' : '')); }
+    } });
+    document.body.appendChild(input); input.click();
+  }
   async function loadIrs() {
     if (!await ensureLive()) return;
     var r = await lv('irList', {}, { dirty: false });
@@ -2218,7 +2284,7 @@
       L.irs ? h('button', { class: 'small', onclick: loadIrs }, 'Read again') : null));
     if (!L.irs) {
       add(card, h('p', { class: 'muted' }, 'The user IRs stored on the pedal (128 places).'));
-      add(card, h('button', { onclick: loadIrs }, 'Show the IRs on the pedal'));
+      add(card, h('div', { class: 'row' }, h('button', { onclick: loadIrs }, 'Show the IRs on the pedal'), h('button', { onclick: irUpload }, 'Upload a WAV…')));
       return card;
     }
     if (!L.irs.length) add(card, h('p', { class: 'muted' }, 'No IRs on the pedal.'));
@@ -2237,7 +2303,8 @@
       list.appendChild(h('div', { class: 'pr' }, h('span', { class: 'num' }, String(r.slot + 1).padStart(3, '0')), h('span', { class: 'nmw' }, h('span', { class: 'nm' }, r.name || '(no name)')), more));
     });
     add(card, list);
-    add(card, h('p', { class: 'muted small' }, 'Uploading new IRs isn\'t supported yet; use HX Edit for that.'));
+    add(card, h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'primary', onclick: irUpload }, 'Upload a WAV…')));
+    add(card, h('p', { class: 'muted small' }, 'Mono or stereo WAV (the left channel is used), converted to 48 kHz and 2048 samples like HX Edit does. Writing IRs changes the pedal\'s memory: don\'t unplug it while it uploads.'));
     return card;
   }
 

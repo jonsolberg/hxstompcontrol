@@ -455,6 +455,11 @@
           case 'irRename': irs.forEach(function (r) { if (r.slot === a.slot) r.name = a.name; }); return clone(irs);
           case 'irDelete': irs = irs.filter(function (r) { return r.slot !== a.slot; }); return clone(irs);
           case 'favorites': return clone(favs);
+          case 'saveFavorite': {
+            var fb0 = slot(a.slot), used = favs.map(function (q) { return q.index; }), ix = 0; while (used.indexOf(ix) >= 0) ix++;
+            favs.push({ index: ix, model: fb0.model, paired: fb0.paired, name: a.name }); return clone(favs);
+          }
+          case 'irUpload': irs = irs.filter(function (r) { return r.slot !== a.slot; }); irs.push({ slot: a.slot, name: a.name }); irs.sort(function (p, q) { return p.slot - q.slot; }); return clone(irs);
           case 'addFavorite': {
             var f = favs.filter(function (q) { return q.index === a.index; })[0]; if (!f) throw new Error('No such favourite');
             var fb = blk(a.slot, f.model, true, f.paired != null ? f.paired : -1, 0); fb.row = slot(a.slot).row; st.p.dsps[0].slots[a.slot] = fb;

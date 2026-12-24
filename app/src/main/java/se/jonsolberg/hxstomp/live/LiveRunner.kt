@@ -190,6 +190,8 @@ class LiveRunner(
                 "irRename" -> Json.of(s.irRename(int(a, "slot"), a["name"] as String))
                 "irDelete" -> Json.of(s.irDelete(int(a, "slot")))
                 "favorites" -> Json.of(s.favorites())
+                "saveFavorite" -> Json.of(s.saveFavorite(int(a, "slot"), a["name"] as String))
+                "irUpload" -> Json.of(s.irUpload(int(a, "slot"), a["name"] as String, java.util.Base64.getDecoder().decode(a["data"] as String)))
                 "addFavorite" -> { s.addFavorite(int(a, "slot"), int(a, "index")); preset() }
                 "list" -> Json.of(s.listPresets((a["bank"] as? Number)?.toInt() ?: 0).map { mapOf("slot" to it.first, "name" to it.second) })
                 else -> throw IllegalArgumentException("unknown command ${c.op}")

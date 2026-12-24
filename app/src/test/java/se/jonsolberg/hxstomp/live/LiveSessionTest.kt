@@ -19,6 +19,12 @@ class FakePedal(private val preset: ByteArray) : BulkTransport {
     var refuse: Long? = null
     var pushes = ArrayList<ByteArray>()
     var silent = false
+    /** IRs stored by op 9: slot → (name, samples). */
+    val irs = LinkedHashMap<Long, Pair<String, ByteArray>>()
+    private var accum: ByteArray? = null
+    private var credited = 0
+    /** Stop crediting after this many units (a pedal that stops taking data). */
+    var creditLimit = Int.MAX_VALUE
 
     private fun device(src: Int) = when (src) {
         Wire.PRIMARY.host -> Wire.PRIMARY.device
@@ -53,6 +59,19 @@ class FakePedal(private val preset: ByteArray) : BulkTransport {
                 else -> reply(f, ByteArray(0))
             }
             Wire.CMD_OPEN, Wire.CMD_STREAM -> {
+                // a chunked transfer: a TLV whose declared length is longer than the frame, and its continuations
+                val partial = f.body.size >= 8 && f.body[0] == Tlv.MARKER_CMD.toByte() &&
+                    (8 + ((f.body[4].toInt() and 0xFF) or ((f.body[5].toInt() and 0xFF) shl 8))) > f.body.size
+                if (f.src == Wire.EDIT.host && f.cmd == Wire.CMD_OPEN && (accum != null || partial)) {
+                    val a = (accum ?: ByteArray(0)) + f.body
+                    val need = 8 + ((a[4].toInt() and 0xFF) or ((a[5].toInt() and 0xFF) shl 8))
+                    while (credited < creditLimit && (a.size >= (credited + 1) * 512 || (a.size >= need && credited * 512 < a.size))) {
+                        credited++; out.add(Frame(Wire.EDIT.device, Wire.EDIT.host, 0, Wire.CMD_CHUNK, 0).encode())
+                    }
+                    if (a.size >= need) { accum = null; credited = 0; write(Frame(f.src, f.dst, f.seq, f.cmd, f.arg, a.copyOf(need)).encode(), timeoutMs) }
+                    else accum = a
+                    return data.size
+                }
                 val tlv = Tlv.parse(f.body)
                 val body = tlv?.let { runCatching { Mp.read(it.second, 0).first as MpMap }.getOrNull() }
                 if (body == null) { reply(f, byteArrayOf(tlv?.first?.toByte() ?: 0)); return data.size }
@@ -70,6 +89,15 @@ class FakePedal(private val preset: ByteArray) : BulkTransport {
                         c0[11] = (txn shr 8).toByte(); c0[12] = txn.toByte()
                         reply(f, c0); streamPos = 1000
                     }
+                    op == Edits.OP_IR_UPLOAD -> {
+                        val t = body[101L] as MpMap
+                        irs[t[112L] as Long] = Pair(Mp.text(t[109L]) ?: "", (t[110L] as String).toByteArray(Charsets.ISO_8859_1))
+                        reply(f, rep(MpMap(102L to txn, 103L to 1L, 104L to null)))
+                    }
+                    op == Edits.OP_IR_LIST -> reply(f, rep(MpMap(102L to txn, 103L to 0L, 104L to irs.map { (k, v) ->
+                        MpMap(112L to k, 109L to v.first, 114L to 1L, 115L to 3L,
+                            104L to java.security.MessageDigest.getInstance("MD5").digest(v.second).joinToString("") { "%02x".format(it) })
+                    })))
                     else -> reply(f, rep(MpMap(102L to txn, 103L to 0L, 104L to null)))
                 }
             }
@@ -185,5 +213,32 @@ class LiveSessionTest {
         r.stop()
         assertTrue(closed)
         assertTrue(p.sent.takeLast(3).all { it.cmd == Wire.CMD_HANDSHAKE })
+    }
+
+    @Test fun uploadsAnIrInPacedChunks() {
+        val pedal = FakePedal(javaClass.getResourceAsStream("/fretwire/preset1_stream.msgpack.bin")!!.readBytes())
+        val s = LiveSession(pedal)
+        s.connect()
+        val blob = ByteArray(Edits.IR_SAMPLES * 4) { (it % 7).toByte() }
+        val before = pedal.sent.size
+        val dir = s.irUpload(9, "Cab", blob)
+        assertEquals("Cab", pedal.irs[9L]!!.first)
+        assertTrue(pedal.irs[9L]!!.second.contentEquals(blob))
+        assertEquals(9L, dir.single()["slot"])
+        // every data frame fits one 512-byte bulk packet (496 + 16-byte header at most)
+        val up = pedal.sent.drop(before).filter { it.src == Wire.EDIT.host && it.cmd == Wire.CMD_OPEN && it.body.size < 8000 } // (the fake records the reassembled TLV too)
+        assertTrue(up.map { it.body.size }.toString(), up.all { it.body.size <= 496 } && up.count { it.body.size == 496 } >= 16)
+        s.close()
+    }
+
+    @Test fun stopsWhenThePedalStopsTakingData() {
+        val pedal = FakePedal(javaClass.getResourceAsStream("/fretwire/preset1_stream.msgpack.bin")!!.readBytes())
+        val s = LiveSession(pedal)
+        s.connect()
+        pedal.creditLimit = 2
+        val e = runCatching { s.irUpload(9, "Cab", ByteArray(Edits.IR_SAMPLES * 4)) }.exceptionOrNull()
+        assertTrue("${e?.message}", e is LiveSession.LiveException && e.message!!.contains("stopped taking data"))
+        // it stopped right after the uncredited unit: 3 units of 512 bytes = 6 data frames, not all 34
+        assertTrue(pedal.sent.count { it.src == Wire.EDIT.host && it.cmd == Wire.CMD_OPEN && it.body.size in setOf(496, 16) } <= 8)
     }
 }

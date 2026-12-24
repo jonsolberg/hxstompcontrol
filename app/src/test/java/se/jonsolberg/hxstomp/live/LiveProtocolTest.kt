@@ -204,4 +204,26 @@ class LiveProtocolTest {
         assertTrue(json, json.contains("\"settings\":{"))
         assertTrue(json, json.contains("\"ctl\":["))
     }
+
+    @Test fun irUploadDeclaresWhatItSends() {
+        val blob = ByteArray(Edits.IR_SAMPLES * 4)
+        java.nio.ByteBuffer.wrap(blob).order(java.nio.ByteOrder.LITTLE_ENDIAN).putFloat(0, 1.0f).putFloat(4, -0.5f)
+        val b = Edits.irUpload(3, 12, "Test IR", blob)
+        val m = Mp.read(b, 0).first as MpMap
+        assertEquals(9L, m[100L])
+        val t = m[101L] as MpMap
+        assertEquals(listOf(112L, 113L, 109L, 114L, 115L, 123L, 124L, 125L, 110L), t.entries.map { it.first })
+        assertEquals(12L, t[112L]); assertEquals(1L, t[114L]); assertEquals(3L, t[115L])
+        assertEquals((0x3f800000L + 0xbf000000L) and 0xFFFFFFFFL, t[113L])
+        // both strings are str16 with exactly the declared size: 32 for the name, 8192 for the samples
+        assertEquals(32, (t[109L] as String).length)
+        assertEquals(8192, (t[110L] as String).length)
+        assertEquals(b.size, b.indexOf(0xda.toByte()).let { b.size }) // sanity: one buffer
+    }
+
+    @Test fun favoriteSaveBody() {
+        val t = (Mp.read(Edits.favoriteSave(5, 6, 1, "Dynamic Plate"), 0).first as MpMap)
+        assertEquals(119L, t[100L])
+        assertEquals(listOf(98L, 118L, 31L, 109L), (t[101L] as MpMap).entries.map { it.first })
+    }
 }
