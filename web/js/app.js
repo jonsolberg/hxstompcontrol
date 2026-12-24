@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.6.21';
+  var VERSION = '0.6.22';
   var PF = window.HXPlatform, HLX = window.HLX, CC = window.HXMidiMap.CC;
 
   // ------------------------------------------------------------------ settings (kept in the browser)
@@ -602,17 +602,25 @@
   function expPedal(i, conn) {
     var NS = 'http://www.w3.org/2000/svg';
     function el(t, a) { var e = document.createElementNS(NS, t); Object.keys(a).forEach(function (k) { e.setAttribute(k, a[k]); }); return e; }
-    var svg = el('svg', { viewBox: '0 0 140 76', class: 'exppedal' + (conn ? '' : ' off') });
-    svg.appendChild(el('rect', { x: 8, y: 58, width: 124, height: 12, rx: 4, class: 'ebase' }));
-    svg.appendChild(el('circle', { cx: 22, cy: 56, r: 5, class: 'epivot' }));
+    // Side view of a real expression pedal: a base, a rocker in the middle, and the treadle hinged on top of it.
+    var svg = el('svg', { viewBox: '0 0 140 90', class: 'exppedal' + (conn ? '' : ' off') });
+    svg.appendChild(el('rect', { x: 6, y: 66, width: 128, height: 9, rx: 3, class: 'ebase' }));
+    svg.appendChild(el('rect', { x: 10, y: 75, width: 12, height: 3, rx: 1.5, class: 'efoot' }));
+    svg.appendChild(el('rect', { x: 118, y: 75, width: 12, height: 3, rx: 1.5, class: 'efoot' }));
+    svg.appendChild(el('path', { d: 'M50 66 L62 46 H78 L90 66 Z', class: 'erocker' }));
     var tr = el('g', {});
-    tr.appendChild(el('rect', { x: 14, y: 44, width: 118, height: 11, rx: 4, class: 'etread' }));
-    for (var k = 0; k < 6; k++) tr.appendChild(el('line', { x1: 40 + k * 14, y1: 47, x2: 40 + k * 14, y2: 52, class: 'egrip' }));
+    tr.appendChild(el('path', { d: 'M10 40 Q10 35 15 35 H125 Q130 35 130 40 V44 Q130 46 128 46 H12 Q10 46 10 44 Z', class: 'etread' }));
+    tr.appendChild(el('rect', { x: 16, y: 31, width: 108, height: 5, rx: 2.5, class: 'epad' }));
+    for (var k = 0; k < 9; k++) tr.appendChild(el('line', { x1: 26 + k * 11, y1: 32.5, x2: 26 + k * 11, y2: 34.5, class: 'egrip' }));
     svg.appendChild(tr);
+    svg.appendChild(el('circle', { cx: 70, cy: 46, r: 4, class: 'epivot' }));
+    svg.appendChild(el('circle', { cx: 70, cy: 46, r: 1.5, class: 'epin' }));
+    var heel = el('text', { x: 26, y: 88, class: 'elbl' }); heel.textContent = 'HEEL'; svg.appendChild(heel);
+    var toe = el('text', { x: 114, y: 88, class: 'elbl', 'text-anchor': 'end' }); toe.textContent = 'TOE'; svg.appendChild(toe);
     var pct = h('span', { class: 'expv' }), bar = h('i');
     function show() {
       var v = S.exp[i] / 127;
-      tr.setAttribute('transform', 'rotate(' + (-16 * (1 - v)).toFixed(2) + ' 22 50)');
+      tr.setAttribute('transform', 'rotate(' + (-12 + 24 * v).toFixed(2) + ' 70 46)'); // heel down … toe down, around the hinge in the middle
       pct.textContent = Math.round(v * 100) + '%'; bar.style.width = (v * 100) + '%';
     }
     var last = 0;
@@ -1481,7 +1489,7 @@
       h('button', { class: showCab ? '' : 'on', onclick: function () { L.cabTab = false; L.focus = null; render(); } }, m.name),
       h('button', { class: showCab ? 'on' : '', onclick: function () { L.cabTab = true; L.focus = null; render(); } }, 'Cab: ' + LV.Catalog.model(x.paired).name)));
     if (!LV.Catalog.data && !PF.isDemo) add(body, h('p', { class: 'muted small' }, 'Import the model names from HX Edit (at the bottom) to see what each value is.'));
-    add(body, showCab ? lvKnobs(x, LV.Catalog.describe(x.paired, x.pparams || []), true) : lvKnobs(x, LV.Catalog.describe(x.model, x.params).filter(function (q) { var ip = m.cat === 16 && irParam(x); return !ip || q.i !== ip.i; }), false)); // an IR block's IR is picked from the list below
+    add(body, showCab ? lvKnobs(x, LV.Catalog.describe(x.paired, x.pparams || []), true) : lvKnobs(x, LV.Catalog.describe(x.model, x.params).filter(function (q) { var ip = (m.cat === 16 || isNam(x)) && irParam(x); return !ip || q.i !== ip.i; }), false)); // an IR block's IR is picked from the list below
     if (snapCount() > 1) add(body, h('p', { class: 'muted small snaphint' }, 'On/off is kept per snapshot. A setting only differs per snapshot when it is on ', h('b', null, 'Snapshots'), ' under Controllers.'));
     return body;
   }
@@ -2110,7 +2118,7 @@
           h('span', { class: 'mn' }, nm.name, x.kind === 6 ? ' ▾' : '')),
         lvFsButton(x)),
       knobs,
-      nm.cat === 16 ? irCard(x) : null);
+      nm.cat === 16 || isNam(x) ? irCard(x) : null);
   }
 
   /** A value typed the way the pedal shows it, back to what the pedal stores. */
@@ -2194,12 +2202,14 @@
         onclick: function () { pk.cat = 'fav'; pk.q = ''; search.value = ''; fill(); if (!L.favs) loadFavs(); } }, h('span', { class: 'bci' }, '♥'), h('span', null, 'Favorites')));
       if (recent.length) cats.appendChild(h('button', { class: 'bcat' + (!q && pk.cat === 'recent' ? ' on' : ''), style: '--bc:var(--muted)',
         onclick: function () { pk.cat = 'recent'; pk.q = ''; search.value = ''; fill(); } }, h('span', { class: 'bci' }, '★'), h('span', null, 'Recent')));
+      if (hxtra()) cats.appendChild(h('button', { class: 'bcat' + (!q && pk.cat === 'nam' ? ' on' : ''), style: '--bc:' + NAM_COLOR, onclick: function () { pk.cat = 'nam'; pk.q = ''; search.value = ''; fill(); } },
+        h('span', { class: 'bci' }, catIcon(3)), h('span', null, 'NAM')));
       LV.PICKER_ORDER.forEach(function (c) {
         cats.appendChild(h('button', { class: 'bcat' + (!q && pk.cat === c ? ' on' : ''), style: '--bc:' + LV.CAT[c][1], onclick: function () { pk.cat = c; pk.q = ''; search.value = ''; fill(); } },
           h('span', { class: 'bci' }, catIcon(c)), h('span', null, LV.CAT[c][0])));
       });
       var found = [];
-      if (q) LV.PICKER_ORDER.forEach(function (c) { LV.Catalog.choices(c, pk.stereo).forEach(function (m) { if (m.name.toLowerCase().indexOf(q) >= 0) found.push(m); }); });
+      if (q) LV.PICKER_ORDER.forEach(function (c) { LV.Catalog.choices(c, pk.stereo).forEach(function (m) { if (m.name.toLowerCase().indexOf(q) >= 0 && (m.index !== namId() || hxtra())) found.push(m); }); });
       else if (pk.cat === 'fav') {
         if (!L.favs) list.appendChild(h('p', { class: 'muted', style: 'padding:12px' }, 'Reading your favourites from the pedal…'));
         else if (!L.favs.length) list.appendChild(h('p', { class: 'muted', style: 'padding:12px' }, 'No favourites on the pedal. Save some in HX Edit or on the pedal.'));
@@ -2213,7 +2223,8 @@
         return;
       }
       else if (pk.cat === 'recent') found = recent;
-      else found = LV.Catalog.choices(pk.cat, pk.stereo);
+      else if (pk.cat === 'nam') found = [{ index: namId(), name: 'NAM A2 Lite', paired: null }];
+      else found = LV.Catalog.choices(pk.cat, pk.stereo).filter(function (c) { return c.index !== namId() || hxtra(); });
       found.forEach(function (c) { list.appendChild(pickBtn(c)); });
       if (!list.firstChild) list.appendChild(h('p', { class: 'muted' }, 'Nothing here.'));
       var sc = cats.querySelector('.on'); if (sc) setTimeout(function () { sc.scrollIntoView({ block: 'nearest' }); }, 0);
@@ -2380,14 +2391,15 @@
     for (var q = 0; q < bytes.length; q += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(q, q + 0x8000));
     return { base64: btoa(bin), rate: fmt.rate, long: n / fmt.rate > 2048 / 48000 };
   }
-  async function irUpload() {
+  async function irUpload(kind) {
+    var nam = kind === 'nam';
     if (!await ensureLive()) return;
     if (!L.irs) await loadIrs();
     var used = {}; (L.irs || []).forEach(function (r) { used[r.slot] = r; });
-    var input = h('input', { type: 'file', accept: '.wav,audio/wav,audio/x-wav' + (hxtra() ? ',.nam' : ''), style: 'display:none', onchange: async function () {
+    var input = h('input', { type: 'file', accept: nam ? '.nam' : '.wav,audio/wav,audio/x-wav', style: 'display:none', onchange: async function () {
       var file = this.files && this.files[0]; input.remove(); if (!file) return;
       var ir;
-      var isNam = /\.nam$/i.test(file.name);
+      var isNam = nam;
       try {
         if (isNam) { var c = HXNam.convert(await file.text()); ir = { base64: c.base64, rate: 48000, long: false, title: c.name }; }
         else ir = wavToIr(await file.arrayBuffer());
@@ -2402,7 +2414,7 @@
       if (name == null) return;
       if (ir.rate !== 48000) toast('Converted from ' + ir.rate + ' Hz to 48 kHz');
       var d = await lv('irUpload', { slot: slot, name: name.slice(0, 31), data: ir.base64 }, { busy: true, dirty: false });
-      if (Array.isArray(d)) { L.irs = d; render(); toast((isNam ? 'Uploaded the capture to IR ' : 'Uploaded IR ') + (slot + 1) + (isNam ? ': pick it in a NAM A2 Lite block' : ir.long ? ' (cut to the first 2048 samples, like HX Edit)' : '')); }
+      if (Array.isArray(d)) { L.irs = d; render(); toast((isNam ? 'Uploaded the capture to place ' : 'Uploaded IR ') + (slot + 1) + (isNam ? '' : ir.long ? ' (cut to the first 2048 samples, like HX Edit)' : '')); }
     } });
     document.body.appendChild(input); input.click();
   }
@@ -2412,27 +2424,36 @@
     if (Array.isArray(r)) { L.irs = r; render(); }
   }
   /** The setting of an IR block that holds which IR it plays (Index in HX Edit's files). */
+  /** HXtra's NAM A2 Lite block (HD2_DistNAMLite, model 555); the demo has a stand-in. */
+  var NAM_COLOR = '#c08457';
+  function namId() { return PF.isDemo ? LV.Catalog.indexOf('DemoNamMono') : 555; }
+  function isNam(x) { return !!x && x.model === namId(); }
+  /** The setting that picks the IR place: an IR block's Index (0-based), or the NAM block's Model (1-based, as HXtra stores it). */
   function irParam(x) {
-    return LV.Catalog.describe(x.model, x.params).filter(function (p) { return /^(index|ir|irindex|irselect)$/i.test(p.sym || '') || /^(index|ir)$/i.test(p.name || ''); })[0] || null;
+    var ps = LV.Catalog.describe(x.model, x.params);
+    if (isNam(x)) return ps.filter(function (p) { return p.sym === 'Model'; })[0] || ps[0] || null;
+    return ps.filter(function (p) { return /^(index|ir|irindex|irselect)$/i.test(p.sym || '') || /^(index|ir)$/i.test(p.name || ''); })[0] || null;
   }
   function irCard(x) {
-    var ip = x ? irParam(x) : null, cur = ip ? Math.round(ip.v) : null;
+    var nam = isNam(x), ip = x ? irParam(x) : null, base = nam ? 1 : 0, cur = ip ? Math.round(ip.v) - base : null;
+    var what = nam ? 'capture' : 'IR', upload = function () { irUpload(nam ? 'nam' : 'wav'); };
     function useIr(slot) {
-      var id = 'lp-' + x.slot + '-0-' + ip.i, tv = [ip.t === 'f' ? 'f' : 'i', slot];
+      var id = 'lp-' + x.slot + '-0-' + ip.i, tv = [ip.t === 'f' ? 'f' : 'i', slot + base];
       lvRemember({ key: id, op: 'param', args: { slot: x.slot, index: ip.i, value: [ip.t, ip.v], paired: false, extra: !!ip.extra } });
       x.params[ip.i] = tv; lvSendParam(x.slot, ip.i, tv, false, ip.extra); render();
     }
-    // shown under a selected IR block in the editor
-    var card = h('div', { class: 'irsec' }, h('div', { class: 'row nowrap' }, h('h3', { class: 'grow', style: 'margin:0' }, 'IRs on the pedal'),
+    // shown under a selected IR block, or HXtra's NAM block, in the editor
+    var card = h('div', { class: 'irsec' }, h('div', { class: 'row nowrap' }, h('h3', { class: 'grow', style: 'margin:0' }, nam ? 'Captures on the pedal' : 'IRs on the pedal'),
       L.irs ? h('button', { class: 'small', onclick: loadIrs }, 'Read again') : null));
+    var upBtn = function (cls) { return h('button', { class: cls || '', onclick: upload }, nam ? 'Upload a .nam capture…' : 'Upload a WAV…'); };
     if (!L.irs) {
-      // read the list by itself the first time an IR block is selected
+      // read the list by itself the first time the block is selected
       if (x && L.conn && !L.irsAsked) { L.irsAsked = true; setTimeout(loadIrs, 0); }
-      if (ip) add(card, h('p', { class: 'irnow' }, 'This block plays IR ', h('b', null, String(cur + 1).padStart(3, '0')), '.'));
-      add(card, h('div', { class: 'row' }, h('button', { onclick: loadIrs }, 'Show the list'), h('button', { onclick: irUpload }, hxtra() ? 'Upload a WAV or .nam…' : 'Upload a WAV…')));
+      if (ip) add(card, h('p', { class: 'irnow' }, 'This block plays ' + what + ' ', h('b', null, String(cur + 1).padStart(3, '0')), '.'));
+      add(card, h('div', { class: 'row' }, h('button', { onclick: loadIrs }, 'Show the list'), upBtn()));
       return card;
     }
-    if (!L.irs.length) add(card, h('p', { class: 'muted' }, 'No IRs on the pedal.'));
+    if (!L.irs.length) add(card, h('p', { class: 'muted' }, nam ? 'Nothing stored on the pedal yet.' : 'No IRs on the pedal.'));
     if (x) {
       var used = L.irs.filter(function (r) { return r.slot === cur; })[0];
       add(card, ip ? h('p', { class: 'irnow' }, 'This block plays ', h('b', null, String(cur + 1).padStart(3, '0') + ' ' + (used ? used.name || '(no name)' : '(empty place)')), '. Tap another to use it.')
@@ -2442,12 +2463,12 @@
     L.irs.forEach(function (r) {
       var more = h('button', { class: 'more', title: 'Rename or delete', onclick: function () {
         popMenu(more, [['Rename…', async function () {
-          var v = await ask('Name for IR ' + (r.slot + 1), { input: r.name, max: 31, ok: 'Rename' });
+          var v = await ask('New name for ' + (r.slot + 1), { input: r.name, max: 31, ok: 'Rename' });
           if (v == null) return;
           var d = await lv('irRename', { slot: r.slot, name: v.slice(0, 31) }, { busy: true, dirty: false }); if (Array.isArray(d)) { L.irs = d; render(); }
         }], ['Delete…', async function () {
-          if (!await ask('Delete IR ' + (r.slot + 1) + ' "' + r.name + '" from the pedal? Presets that use it lose their IR. This can\'t be undone.', { ok: 'Delete', danger: true })) return;
-          var d = await lv('irDelete', { slot: r.slot }, { busy: true, dirty: false }); if (Array.isArray(d)) { L.irs = d; render(); toast('Deleted IR ' + (r.slot + 1)); }
+          if (!await ask('Delete ' + (r.slot + 1) + ' "' + r.name + '" from the pedal? Presets that use it lose it. This can\'t be undone.', { ok: 'Delete', danger: true })) return;
+          var d = await lv('irDelete', { slot: r.slot }, { busy: true, dirty: false }); if (Array.isArray(d)) { L.irs = d; render(); toast('Deleted ' + (r.slot + 1)); }
         }]]);
       } }, '⋯');
       var row = h('div', { class: 'pr' + (ip && r.slot === cur ? ' cur' : ''), onclick: ip ? function (e) { if (e.target === more || r.slot === cur) return; useIr(r.slot); } : null },
@@ -2456,8 +2477,10 @@
       list.appendChild(row);
     });
     add(card, list);
-    add(card, h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'primary', onclick: irUpload }, hxtra() ? 'Upload a WAV or NAM capture…' : 'Upload a WAV…')));
-    add(card, h('p', { class: 'muted small' }, (hxtra() ? 'A .nam file must be an A2 Lite capture at 48 kHz; it plays in HXtra\'s NAM A2 Lite block. ' : '') + 'Mono or stereo WAV (the left channel is used), converted to 48 kHz and 2048 samples like HX Edit does. Writing IRs changes the pedal\'s memory: don\'t unplug it while it uploads.'));
+    add(card, h('div', { class: 'row', style: 'margin-top:10px' }, upBtn('primary')));
+    add(card, h('p', { class: 'muted small' }, nam
+      ? 'HXtra keeps NAM captures in the IR places, so this is the same list as for IR blocks. A .nam file must be an A2 Lite capture at 48 kHz; it is converted like HXtra\'s nam2ir does. Don\'t unplug the pedal while it uploads.'
+      : 'Mono or stereo WAV (the left channel is used), converted to 48 kHz and 2048 samples like HX Edit does. Writing IRs changes the pedal\'s memory: don\'t unplug it while it uploads.'));
     return card;
   }
 
@@ -2872,7 +2895,7 @@
         h('p', null, h('a', { href: 'https://github.com/jonsolberg/hxstompcontrol', target: '_blank', rel: 'noopener' }, 'Source on GitHub'), ' · ',
           h('a', { href: 'https://jonsolberg.se:8080/', target: '_blank', rel: 'noopener' }, 'jonsolberg.se'), ' · ',
           h('a', { href: 'https://ko-fi.com/jonsolberg', target: '_blank', rel: 'noopener' }, '❤️ Support me on Ko-fi')),
-        h('div', { class: 'row' },
+        h('div', { class: 'row nowrap aboutbtns' },
           h('button', { onclick: function () { location.href = PF.isDemo ? location.pathname : '?demo'; } }, PF.isDemo ? 'Leave the demo' : 'Try the demo'),
           PF.isAndroid ? h('button', { onclick: function () { var pre = $('usblog'); pre.style.display = ''; pre.textContent = PF.Pedal.log() || '(empty)'; } }, 'Show USB log') : null,
           h('button', { onclick: async function () { if (await ask('Reset all app settings and preset names?', { ok: 'Reset', danger: true })) { localStorage.removeItem(KEY); location.reload(); } } }, 'Reset settings')),

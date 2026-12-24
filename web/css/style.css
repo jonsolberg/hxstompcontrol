@@ -1056,3 +1056,16 @@ nav.tabs button.on { color: var(--text); font-weight: 700; }
 .vfs b { font: 700 14px/1 var(--cond); letter-spacing: .04em; }
 .vfs span { font-size: 10.5px; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
 .vfs.on span { color: inherit; opacity: .8; }
+
+/* 0.6.22 expression pedals: hinge in the middle */
+.exppedal .ebase { fill: #34373d; stroke: #1b1d21; stroke-width: 1; }
+.exppedal .efoot { fill: #1b1d21; }
+.exppedal .erocker { fill: #2a2d33; stroke: #1b1d21; stroke-width: 1; stroke-linejoin: round; }
+.exppedal .etread { fill: #3d4148; stroke: #1b1d21; stroke-width: 1; }
+.exppedal .epad { fill: #17181b; }
+.exppedal .egrip { stroke: #3a3d43; stroke-width: 1.2; stroke-linecap: round; }
+.exppedal .epivot { fill: #8e939b; stroke: #1b1d21; stroke-width: 1; }
+.exppedal .epin { fill: #1b1d21; }
+.exppedal .elbl { font: 700 7px/1 var(--cond); letter-spacing: .12em; fill: var(--muted); }
+.aboutbtns { gap: 6px; }
+.aboutbtns button { flex: 1 1 0; min-width: 0; padding: 0 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
