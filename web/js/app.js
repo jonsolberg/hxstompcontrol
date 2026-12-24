@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.6.6';
+  var VERSION = '0.6.7';
   var PF = window.HXPlatform, HLX = window.HLX, CC = window.HXMidiMap.CC;
 
   // ------------------------------------------------------------------ settings (kept in the browser)
@@ -816,7 +816,7 @@
         h('button', { class: 'small', title: 'Show the current preset', disabled: S.preset == null, onclick: function () { var c = document.querySelector('.pr.cur'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'center' }); } }, '◎'),
         PF.Pedal.available() ? h('button', { class: 'small', title: 'Read the names from the pedal', onclick: readNames }, '⟳') : null,
         more),
-      h('p', { class: 'muted small', style: 'margin:6px 0 0' }, 'Tap to switch · ⋯ more' + (liveAvailable() ? ' · hold and drag to move' : '') + ' · ★ favourite')));
+      h('p', { class: 'muted small', style: 'margin:6px 0 0' }, 'Tap to switch · ⋯ more' + (liveAvailable() ? ' · hold and drag to move' : '') + ' · ★ favourite · ◎ current preset')));
     var banks = h('div', { class: 'banks', id: 'banks' });
     add(page, banks);
     setTimeout(function () { drawBanks(); var c = document.querySelector('.pr.cur'); if (c) c.scrollIntoView({ block: 'center' }); }, 0);
